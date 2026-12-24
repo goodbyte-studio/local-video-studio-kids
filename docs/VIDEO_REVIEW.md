@@ -1,0 +1,15 @@
+# First review pass: continuous garden benchmark
+
+Reviewed a 24.4-second local H.264 export using the pinned Watch-video frame extractor (12 frames at roughly 2-second gaps, no generated narration/audio). This is a sampled timeline review, not a claim of continuous audiovisual perception.
+
+Pass: the garden now remains continuous, cloud/seed proportions are plausible, roots and shoot progress visibly, rabbit appears only at opening and closing, and the palette is consistent.
+
+Still needs meaningful work:
+- Weak opening idea: a generic “hello seed” lacks a curious question or character goal. Give the bunny a reason to wonder what might happen to the little seed; pay that off when it grows.
+- First 5 seconds are mostly static. Use a wide establishing view followed by a safe close-up of the seed, showing what is inside as an illustrative cutaway, rather than repetition.
+- Water/rain stage shows rain but no obvious absorption or cause-effect change in the soil/seed. Show the water reach the seed and visibly swell before roots emerge; warm light/air should have a clear explanatory visual if spoken.
+- The faraway whole-garden view makes root growth hard to notice. Include a purposeful close-up/detail camera with stable headline and captions, then pull back for the outcome. Keep scale consistent.
+- Caption chunks occasionally isolate one word (“up.” / “amazing?”); group short phrases semantically, avoid overly rapid captions, and verify against real speech once enabled.
+- Still no sound due unavailable generation capability; silence is respected. Actual live local narration and source-linked audio review remain separate tests.
+
+Next iterate on storytelling, close-ups/reframing and meaningful state changes, not merely effects or visual decoration.
