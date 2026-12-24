@@ -43,3 +43,5 @@ Authenticated HTTP smoke also passed all 5 production requests, actual silent MP
   remains the original configured voice; no pitch/voice direction edits. The
   Kids edition only extends the scene when opted in, preserving gentle minimum
   durations and manual captions when not replacing them with timed model cues.
+
+- Kids stock narration auditions: af_sky, af_bella, af_heart, am_puck and original am_fenrir remain editable. New projects suggest af_bella provisionally. Existing projects preserve explicit voice IDs and legacy projects do not silently receive the new default. No pitch processing. Short stock auditions used nominal 1.0 speed and were verified on the cloud; perceived age and tone remain subjective.

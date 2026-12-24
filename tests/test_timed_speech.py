@@ -24,3 +24,24 @@ class TimedSpeechTests(unittest.TestCase):
         self.assertEqual(scene['world']['items'][0]['end'],10)
         self.assertEqual(scene['captions'][0]['end'],3)
         self.assertEqual(scene['objects'][0]['transition'],1.4)
+    def test_stock_voice_defaults_keep_ids_editable(self):
+        from pathlib import Path
+        from speech.kokoro_server import DEFAULT_SPEED,AUDITION_VOICES,default_speed_for_voice
+        self.assertEqual(DEFAULT_SPEED,.94)
+        self.assertEqual(default_speed_for_voice("af_bella"),1.0)
+        self.assertEqual(default_speed_for_voice("am_fenrir"),.94)
+        self.assertEqual(AUDITION_VOICES,("af_sky","af_bella","af_heart","am_puck","am_fenrir"))
+        html=(Path(__file__).resolve().parents[1]/"index.html").read_text()
+        self.assertIn('id="speechVoice" list="kidsVoicePresets" value="af_bella" placeholder=',html)
+        self.assertIn('value="am_puck"',html)
+        self.assertIn('value="am_fenrir"',html)
+        self.assertIn('id="speechModel" placeholder=',html)
+        self.assertIn('id="speechUrl" placeholder=',html)
+
+    def test_voice_id_persists_only_if_present(self):
+        from studio import validate
+        a={"title":"old","scenes":[{"headline":"Seed","duration":5}]}
+        self.assertNotIn("narration_voice",validate(a))
+        b={"title":"new","scenes":[{"headline":"Seed","duration":5}],"narration_voice":"am_fenrir"}
+        self.assertEqual(validate(b)["narration_voice"],"am_fenrir")
+        with self.assertRaises(ValueError):validate({**b,"narration_voice":"invalid\nvoice"})

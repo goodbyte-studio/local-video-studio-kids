@@ -4,6 +4,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 MODEL="kokoro-82m"
+DEFAULT_SPEED=.94
+BELLA_STOCK_SPEED=1.0
+
+def default_speed_for_voice(voice):
+    return BELLA_STOCK_SPEED if voice=="af_bella" else DEFAULT_SPEED
+AUDITION_VOICES=("af_sky","af_bella","af_heart","am_puck","am_fenrir")
 
 def phonemes_to_words(text,timings,duration):
     """Map whitespace-separated phoneme groups only when counts match text tokens."""
@@ -38,7 +44,7 @@ def run(model_path,voices_path,port):
             self.send_response(status);self.send_header("Content-Type",typ);self.send_header("Content-Length",str(len(data)));self.send_header("Cache-Control","no-store");self.end_headers();self.wfile.write(data)
         def do_GET(self):
             if not self.permitted():return self.send(403,{"error":"Local authorized host required"})
-            if self.path=="/v1/models":return self.send(200,{"data":[{"id":MODEL}],"voices":allowed,"timing":"model-predicted phoneme durations"})
+            if self.path=="/v1/models":return self.send(200,{"data":[{"id":MODEL}],"voices":allowed,"audition_voices":[v for v in AUDITION_VOICES if v in allowed],"default_speed":DEFAULT_SPEED,"bella_stock_speed":BELLA_STOCK_SPEED,"timing":"model-predicted phoneme durations"})
             return self.send(404,{"error":"Unknown endpoint"})
         def do_POST(self):
             if not self.permitted():return self.send(403,{"error":"Local authorized host required"})
@@ -47,7 +53,7 @@ def run(model_path,voices_path,port):
                 size=int(self.headers.get("Content-Length","0"))
                 if not 0<size<=32768:raise ValueError()
                 req=json.loads(self.rfile.read(size))
-                text=req.get("input");voice=req.get("voice");speed=req.get("speed",.94)
+                text=req.get("input");voice=req.get("voice");speed=req.get("speed",default_speed_for_voice(voice))
                 if not isinstance(text,str) or not 0<len(text.strip())<=3500 or req.get("model")!=MODEL or voice not in allowed or req.get("response_format","wav")!="wav":raise ValueError()
                 if isinstance(speed,bool) or not isinstance(speed,(int,float)) or not .75<=speed<=1.25:raise ValueError()
             except (ValueError,TypeError,AttributeError):return self.send(400,{"error":"Select supported model/US voice, text, WAV and speed"})

@@ -203,6 +203,11 @@ def validate(obj):
     obj["format"]=obj.get("format","short")
     obj.update(kids.envelope(obj))
     obj["audio_rights"]=str(obj.get("audio_rights") or "")[:3000]
+    # Voice ID only; never persist speech endpoint or key. Legacy projects keep missing fields.
+    if "narration_voice" in obj:
+        voice=obj["narration_voice"]
+        if not isinstance(voice,str) or len(voice)>100 or any(ord(ch)<32 for ch in voice):raise ValueError("Invalid narration voice ID")
+        obj["narration_voice"]=voice.strip()
     obj["bed_gain"]=motion.number(obj.get("bed_gain"),.10,0,.18)
     obj["bed_duck"]=obj.get("bed_duck") is not False
     obj["bed_loop"]=obj.get("bed_loop") is not False
@@ -579,6 +584,7 @@ def generate_video(job,data):
         JOBS[job]["status"]="Writing storyboard"
         story=crew_plan(dict(data,sources=sources),lambda status:JOBS[job].update(status=status)) if data.get("production_team") else plan(dict(data,sources=sources))
         data.pop("gateway_key",None)
+        if isinstance(data.get("narration_voice"),str):story["narration_voice"]=data["narration_voice"]
         project=save_project({"story":story,"sources":sources,"topic":data.get("topic",""),"query":data.get("query","")})
         JOBS[job]["project_id"]=project["id"]
         render(job,story,[],None,data.get("speech"),bool(data.get("burn")),project["id"])
