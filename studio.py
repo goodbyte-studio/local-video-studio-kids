@@ -3,9 +3,10 @@ import base64, io, hashlib, json, os, re, shutil, subprocess, textwrap, threadin
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, urlencode
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 import illustration
+import gateway
 import motion
 import trends
 import kids
@@ -28,8 +29,10 @@ JOBS = {}
 MAX_BODY = 80 * 1024 * 1024
 
 class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
+    def http_error_302(self,req,fp,code,msg,headers):
+        fp.close()
         raise ValueError("Local service redirected; use its final local URL")
+    http_error_301=http_error_303=http_error_307=http_error_308=http_error_302
 
 def local_url(base, suffix):
     u = urlsplit(base)
@@ -37,12 +40,14 @@ def local_url(base, suffix):
         raise ValueError("Use a loopback service URL, e.g. http://127.0.0.1:4000/v1")
     return base.rstrip("/") + suffix
 
-def json_request(url, payload=None, token=None):
+def json_request(url, payload=None, token=None, timeout=120):
     headers={"Accept":"application/json"}
     if payload is not None: headers["Content-Type"]="application/json"
     if token: headers["Authorization"]="Bearer " + token
-    with build_opener(NoRedirect()).open(Request(url, data=None if payload is None else json.dumps(payload).encode(), headers=headers), timeout=120) as res:
-        return json.loads(res.read(8*1024*1024))
+    with build_opener(ProxyHandler({}),NoRedirect()).open(Request(url, data=None if payload is None else json.dumps(payload).encode(), headers=headers), timeout=timeout) as res:
+        raw=res.read(8*1024*1024+1)
+        if len(raw)>8*1024*1024:raise ValueError("Local service response too large")
+        return json.loads(raw)
 
 def research(data):
     query = str(data.get("query","")).strip()[:300]
@@ -101,19 +106,50 @@ def list_projects():
         except (ValueError,OSError): continue
     return sorted(out,key=lambda x:x.get("updated",0),reverse=True)
 
+def gateway_url(data,suffix):
+    base=data.get("gateway","http://127.0.0.1:4000/v1")
+    if not isinstance(base,str):raise ValueError("Enter a local gateway base URL")
+    base=base.strip()
+    if base.rstrip("/").endswith(("/chat/completions","/models")):
+        raise ValueError("Enter the API base URL, not the /chat/completions or /models endpoint")
+    try:
+        u=urlsplit(base)
+        if u.port is not None and not 1<=u.port<=65535:raise ValueError()
+    except ValueError:raise ValueError("Enter a valid local gateway URL and port") from None
+    return local_url(base,suffix)
+
+def gateway_model(data):
+    model=data.get("model","")
+    if not isinstance(model,str) or not 1<=len(model.strip())<=256 or any(ord(c)<32 or ord(c)==127 for c in model):
+        raise ValueError("Enter an available gateway model ID")
+    return model.strip()
+
+def discover_models(data):
+    answer=gateway.request(json_request,gateway_url(data,"/models"),None,os.environ.get("VIDEO_LLM_KEY"),timeout=15)
+    models=gateway.model_ids(answer)
+    return {"models":models,"selected_available":str(data.get("model","")).strip() in models}
+
+def check_model(data):
+    model=gateway_model(data)
+    payload={"model":model,"messages":[{"role":"user","content":"Return exactly one JSON object: {\"ok\":true}. No other text."}],"temperature":0,"max_tokens":32}
+    answer=gateway.request(json_request,gateway_url(data,"/chat/completions"),payload,os.environ.get("VIDEO_LLM_KEY"),timeout=30)
+    try:gateway.parse_object(answer,"connection")
+    except gateway.ResponseError:raise gateway.GatewayError("The model responded, but did not return the required JSON. Choose a chat model with reliable structured output.") from None
+    return {"ok":True,"model":model}
+
 def llm_json(data,role,context):
     instructions=(ROOT/"prompts"/(role+".md")).read_text(encoding="utf-8")+"\n\n"+(ROOT/"prompts"/"kids-policy.md").read_text(encoding="utf-8")
     context=dict(context,**kids.envelope(data))
-    payload={"model":str(data.get("model","")).strip(),"messages":[{"role":"system","content":instructions},{"role":"user","content":json.dumps(context,ensure_ascii=False)}],"temperature":0.6}
-    if not payload["model"]:raise ValueError("Enter an available gateway model ID")
-    root=local_url(data.get("gateway","http://127.0.0.1:4000/v1"),"/chat/completions")
-    answer=json_request(root,payload,os.environ.get("VIDEO_LLM_KEY"))
-    content=answer["choices"][0]["message"]["content"].strip()
-    if content.startswith("~~~") or content.startswith(chr(96)*3):
-        content=re.sub(r"^(?:~~~|```)(?:json)?\s*|\s*(?:~~~|```)$","",content).strip()
-    obj=json.loads(content)
-    if not isinstance(obj,dict):raise ValueError("Production stage returned invalid JSON")
-    return obj
+    payload={"model":gateway_model(data),"messages":[{"role":"system","content":instructions},{"role":"user","content":json.dumps(context,ensure_ascii=False)}],"temperature":0.6}
+    root=gateway_url(data,"/chat/completions")
+    token=os.environ.get("VIDEO_LLM_KEY")
+    for attempt in range(2):
+        answer=gateway.request(json_request,root,payload,token)
+        try:return gateway.parse_object(answer,role)
+        except gateway.ResponseError:
+            if attempt:raise gateway.GatewayError(f"{role.title()} returned invalid or incomplete JSON twice. Try a model with stronger structured output or a shorter brief.") from None
+            # One bounded retry. Reuse original instructions, not the untrusted malformed response.
+            payload={**payload,"temperature":0,"messages":payload["messages"]+[{"role":"user","content":"Return the complete required JSON object only. No markdown, commentary, missing fields or truncated arrays."}]}
 
 def crew_plan(data,update=lambda status:None):
     update("Director: planning the story")
@@ -477,7 +513,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/":
             raw=(ROOT/"index.html").read_bytes();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
         if path=="/projects": self.reply(list_projects());return
-        if path in ("/examples/little-seed","/examples/little-shadow","/examples/little-butterfly","/examples/little-shadow-portrait","/examples/little-counting"):
+        if path in ("/examples/little-seed","/examples/little-shadow","/examples/little-butterfly","/examples/little-shadow-portrait","/examples/little-counting","/examples/little-shapes"):
             self.reply(json.loads((ROOT/"examples"/(path.rsplit("/",1)[-1]+".json")).read_text(encoding="utf-8")));return
         if path.startswith("/project/"):
             try: self.reply(load_project(path.split("/")[-1]))
@@ -509,6 +545,8 @@ class Handler(BaseHTTPRequestHandler):
                     path=asset(obj.get("audio"),Path(folder)/"audio",audio_edit.AUDIO_EXTENSIONS)
                     if not path:raise ValueError("Choose an authorized audio file")
                     return self.reply(audio_edit.analyze(path))
+            if self.path=="/gateway/models":return self.reply(discover_models(obj))
+            if self.path=="/gateway/check":return self.reply(check_model(obj))
             if self.path=="/plan": return self.reply(crew_plan(obj) if obj.get("production_team") else plan(obj))
             if self.path=="/generate":
                 if not obj.get("adult_review"):raise ValueError("Confirm you are an adult creator and will review the draft before sharing")
