@@ -1,5 +1,5 @@
 """Loopback-only research, storyboard and media assembly studio."""
-import base64, io, hashlib, json, os, re, shutil, subprocess, textwrap, threading, time, uuid
+import sys, base64, io, hashlib, json, os, re, shutil, subprocess, textwrap, threading, time, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, urlencode
@@ -17,6 +17,8 @@ import audio_edit
 import music_sync
 import media_store
 import publishing
+import oneclick
+import speech_setup
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
@@ -322,7 +324,7 @@ def request_narration(config, text, destination):
     if not model or not voice: raise ValueError("Speech model and voice are required")
     payload={"model":model,"voice":voice,"input":text,"response_format":"wav"}
     headers={"Content-Type":"application/json","Accept":"audio/wav"}
-    token=os.environ.get("VIDEO_SPEECH_KEY")
+    token=speech_setup.speech_token(config)
     if token: headers["Authorization"]="Bearer "+token
     with build_opener(ProxyHandler({}),NoRedirect()).open(Request(url,data=json.dumps(payload).encode(),headers=headers),timeout=120) as response:
         raw=response.read(25*1024*1024+1)
@@ -337,7 +339,7 @@ def request_timed_narration(config,text,destination):
     url=local_url(str(config.get("url","")),"/audio/speech_timed")
     payload={"model":model,"voice":voice,"input":text,"response_format":"wav"}
     headers={"Content-Type":"application/json","Accept":"application/json"}
-    token=os.environ.get("VIDEO_SPEECH_KEY")
+    token=speech_setup.speech_token(config)
     if token:headers["Authorization"]="Bearer "+token
     with build_opener(ProxyHandler({}),NoRedirect()).open(Request(url,data=json.dumps(payload).encode(),headers=headers),timeout=180) as response:
         raw=response.read(36*1024*1024+1)
@@ -457,7 +459,7 @@ def apply_bookends(source,destination,seconds,lead=0.4,tail=1.0,color="0xFFF5E4"
     audio_filter=f"adelay={audio_delay}:all=1,apad=pad_dur={tail}"
     run(["ffmpeg","-y","-v","error","-i",str(source),"-vf",video_filter,"-af",audio_filter,"-t",str(seconds+lead+tail),"-c:v","libx264","-pix_fmt","yuv420p","-profile:v","baseline","-preset","veryfast","-threads","2","-c:a","aac","-movflags","+faststart",str(destination)])
 
-def render(job, obj, assets, bed, speech=None, burn=False, project_id=None, audio_authorized=False):
+def render(job, obj, assets, bed, speech=None, burn=False, project_id=None, audio_authorized=False,review_after=False):
     try:
         folder=WORK/job
         fmt=obj["format"]; w,h=FORMATS[fmt]
@@ -567,27 +569,49 @@ def render(job, obj, assets, bed, speech=None, burn=False, project_id=None, audi
             export.mkdir()
             for file in ("video.mp4","captions.srt","storyboard.json","audio-rights.json","media-manifest.json"): shutil.copyfile(folder/file,export/file)
             atomic_json(project/"trials"/(job+".json"),{"job":job,"format":fmt,"seconds":elapsed,"scene_count":len(segments),"burned_captions":burn})
-        JOBS[job].update(status="complete",video=f"/output/{job}/video.mp4",captions=f"/output/{job}/captions.srt",storyboard=f"/output/{job}/storyboard.json",audio_rights=f"/output/{job}/audio-rights.json",media_manifest=f"/output/{job}/media-manifest.json")
+        JOBS[job].update(status="Preparing publishing review" if review_after else "complete",video=f"/output/{job}/video.mp4",captions=f"/output/{job}/captions.srt",storyboard=f"/output/{job}/storyboard.json",audio_rights=f"/output/{job}/audio-rights.json",media_manifest=f"/output/{job}/media-manifest.json")
     except subprocess.CalledProcessError:
         JOBS[job]["status"]="error"; JOBS[job]["error"]="FFmpeg failed. Check files, codecs and installation."
     except Exception as ex:
         JOBS[job]["status"]="error"; JOBS[job]["error"]=str(ex)[:300]
 
 def generate_video(job,data):
+    spec=data.get("one_click")
     try:
+        if spec:
+            JOBS[job]["status"]="Checking production settings"
+            oneclick.check(data,sys.modules[__name__])
         JOBS[job]["status"]="Researching topic" if data.get("auto_research") else "Planning story"
         sources=str(data.get("sources",""))
         if data.get("auto_research"):
             query=str(data.get("query","")).strip() or str(data.get("topic",""))[:300]
             evidence=research({"query":query,"search_url":data.get("search_url")})
+            if spec and spec.get("require_research") is True and not sources.strip() and not evidence:raise ValueError("Research returned no source evidence. Retry or supply verified notes.")
             sources+="\n"+json.dumps(evidence,ensure_ascii=False)
         JOBS[job]["status"]="Writing storyboard"
         story=crew_plan(dict(data,sources=sources),lambda status:JOBS[job].update(status=status)) if data.get("production_team") else plan(dict(data,sources=sources))
         data.pop("gateway_key",None)
         if isinstance(data.get("narration_voice"),str):story["narration_voice"]=data["narration_voice"]
-        project=save_project({"story":story,"sources":sources,"topic":data.get("topic",""),"query":data.get("query","")})
+        bed=None
+        if spec:
+            if spec.get("require_voice") is True and not all(str(s.get("narration","")).strip() for s in story["scenes"]):raise ValueError("The generated storyboard has a scene without narration. Try a different brief or model.")
+            if spec.get("soundtrack")=="existing":
+                bed=data["bed"]
+                if "saved_id" in bed:
+                    path,record=media_store.resolve(media_project(data.get("bed_project_id")),bed,audio_edit.AUDIO_EXTENSIONS)
+                    bed={"name":record["name"],"data":base64.b64encode(path.read_bytes()).decode()}
+                story.update(audio_rights=str(data.get("audio_rights","")),bed_gain=data.get("bed_gain",.10),bed_duck=data.get("bed_duck",True),bed_loop=data.get("bed_loop",True))
+            story=validate(story)
+        project=save_project({"story":story,"sources":sources,"topic":data.get("topic",""),"query":data.get("query",""),"bed":bed,"audio_authorized":data.get("audio_authorized",False)})
         JOBS[job]["project_id"]=project["id"]
-        render(job,story,[],None,data.get("speech"),bool(data.get("burn")),project["id"])
+        render(job,story,[],project["media"]["bed"],data.get("speech"),bool(data.get("burn")),project["id"],data.get("audio_authorized",False),review_after=bool(spec))
+        if spec and JOBS[job]["status"]!="error":
+            try:
+                oneclick.check_render(WORK/job,story,spec)
+                draft,jpg=publishing.preview(WORK/job,edition="kids")
+                JOBS[job].update(status="complete",publishing={"draft":draft,"thumbnail":"data:image/jpeg;base64,"+base64.b64encode(jpg).decode(),"awaiting_adult_review":True})
+            except Exception:
+                JOBS[job].update(status="complete",publishing_error="Video rendered; automatic review preview needs attention. Inspect narration/captions and prepare the review manually.")
     except Exception as ex:
         JOBS[job].update(status="error",error=str(ex)[:300])
     finally:data.pop("gateway_key",None)
@@ -604,6 +628,7 @@ class Handler(BaseHTTPRequestHandler):
         path=urlsplit(self.path).path
         if path=="/":
             raw=(ROOT/"index.html").read_bytes();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
+        if path=="/speech/status":return self.reply(speech_setup.status(json_request))
         if path=="/projects": self.reply(list_projects());return
         if path in ("/examples/little-seed","/examples/little-shadow","/examples/little-butterfly","/examples/little-shadow-portrait","/examples/little-counting","/examples/little-shapes","/examples/little-moon"):
             self.reply(json.loads((ROOT/"examples"/(path.rsplit("/",1)[-1]+".json")).read_text(encoding="utf-8")));return
@@ -662,10 +687,13 @@ class Handler(BaseHTTPRequestHandler):
                         analysis["visual_suggestions"]=music_sync.storyboard_suggestions(story,analysis,duration(path),"kids")
                     analysis["timeline"]="Authored timing before bookends. Review calm, meaningful movement; do not snap every beat."
                     return self.reply(analysis)
+            if self.path=="/gateway/detect":return self.reply({"gateways":gateway.detect_local(json_request)})
             if self.path=="/gateway/models":return self.reply(discover_models(obj))
             if self.path=="/gateway/check":return self.reply(check_model(obj))
             if self.path=="/plan": return self.reply(crew_plan(obj) if obj.get("production_team") else plan(obj))
+            if self.path=="/production/check":return self.reply(oneclick.check(obj,sys.modules[__name__]))
             if self.path=="/generate":
+                if "one_click" in obj:oneclick.check(obj,sys.modules[__name__])
                 if not obj.get("adult_review"):raise ValueError("Confirm you are an adult creator and will review the draft before sharing")
                 if not shutil.which("ffmpeg") or not shutil.which("ffprobe"): raise ValueError("Install FFmpeg and FFprobe")
                 if any(x["status"] not in ("complete","error") for x in JOBS.values()): raise ValueError("A render is already running")

@@ -36,3 +36,6 @@ Kids-specific modules: kids.py validates age bands and gently constrains motion.
 - `speech/kokoro_server.py`: optional local speech-only adapter; timed response
   supplies model-predicted phoneme-group timing. `extend_scene_to_narration` in
   studio.py extends visuals without shortening child-friendly pauses.
+- oneclick.py: production settings preflight and caption/narration/background validation; studio.generate_video prepares the new completed-video local preview, with existing adult review before /publishing/package. tests/run_oneclick_smoke.py verifies the full local HTTP path with technical silence fixtures.
+- gateway.detect_local: read-only known local /models candidates without credentials/completions; index.html lets creator select a reachable endpoint and choose a real model ID.
+- speech_setup.py: private per-launch session token only for an exact builtin speech URL; sanitized readiness/model/voice list, default Bella where available; manual speech service retains its existing environment key.

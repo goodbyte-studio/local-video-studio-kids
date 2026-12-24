@@ -81,3 +81,10 @@ The creator-selected Kokoro adapter is available in [speech/README.md](speech/RE
 Choose an original adult voice, check licensing, and enable model-predicted
 phrase captions if supported. A longer narration may extend animation,
 but the Kids edition does not shorten its calm minimum scene lengths.
+
+### One-click production for adult creators
+In Story, enter a topic, choose age, format and duration, connect your local AI gateway (known local endpoints are checked with read-only model discovery and no key), and choose one of its actual models. The advanced requirements default to research evidence and narration; supply verified notes or a local search service. For fictional work, turn off the research requirement. Confirm that you are an adult creator who will review the draft, then choose **Create video + adult review**. Configured local speech or launcher-managed Kokoro narration can be used, defaulting to the child-appropriate Bella preset. A selected authorized existing background track can be mixed with narration, including ducking and rights notes. No copyrighted music fetching or original soundtrack generation; requesting an unconnected generated soundtrack fails explicitly.
+
+The app plans, renders, checks caption/voice timeline, then automatically prepares the local title/description/topic suggestions and actual-frame thumbnail. It retains the made-for-kids lock, and requires separate adult review of the completed clip before creating the local ZIP. Nothing is approved or uploaded automatically. There are no comment or personalized marketing features.
+
+Run `python -m tests.run_oneclick_smoke` for actual local HTTP mock planning, source retrieval, technical silence speech/bed fixtures and completed-review gate checks. Audible narration and live personal service quality are separate from this integration test.
