@@ -127,6 +127,41 @@ class StudioTests(unittest.TestCase):
             self.assertTrue(all(1<len(c)<=6 and len(" ".join(c))<=38 for c in chunks))
         self.assertEqual(caption_chunks([]),[])
         self.assertEqual(caption_chunks(["Hello!"]),[["Hello!"]])
+    def test_storybook_world_bounds(self):
+        import world
+        raw={"background":"#dbedf0","items":[{"asset":"https://bad.invalid/picture"},{"asset":"vector","shapes":[{"kind":"script"},{"kind":"ellipse","fill":"none","stroke":"#334455"}],"keyframes":[{"t":.05,"x":1},{"t":2,"x":1.3,"angle":720}]}],"camera":[{"t":0,"zoom":1},{"t":.1,"zoom":2.4},{"t":2,"zoom":2.4}]}
+        spec=world.validate(raw,5,"3-5")
+        self.assertEqual(len(spec["items"]),1)
+        item=spec["items"][0]
+        self.assertEqual(len(item["shapes"]),1)
+        self.assertIsNone(item["shapes"][0]["fill"])
+        self.assertEqual(len(item["keyframes"]),2)
+        self.assertLessEqual(item["keyframes"][-1]["angle"],60)
+        self.assertLessEqual(item["keyframes"][-1]["x"]-item["x"],.600001)
+        self.assertEqual(len(spec["camera"]),2);self.assertLessEqual(spec["camera"][-1]["zoom"],1.45)
+        self.assertIsNone(world.validate(spec,5,"3-5")["items"][0]["shapes"][0]["fill"])
+    def test_creative_director_world_payload(self):
+        spec={"background":"#dbedf0","items":[{"asset":"mascot","x":.4,"y":.6,"size":.3}],"camera":[{"t":0,"zoom":1}]}
+        results=[{"angle":"Shadow story"},{"title":"Shadow","scenes":[{"headline":"Question","duration":5}]},{"shots":[{"index":0,"layout":"world","world":spec}]},{"pacing_notes":["Review"]}]
+        with patch.object(studio,"llm_json",side_effect=results):
+            output=studio.crew_plan({"topic":"Shadow","format":"square","age_group":"3-5"})
+        self.assertEqual(output["scenes"][0]["layout"],"world")
+        self.assertEqual(output["scenes"][0]["world"]["items"][0]["asset"],"mascot")
+        self.assertEqual(output["scenes"][0]["visual_style"],"storybook")
+    def test_storybook_preview(self):
+        import json,base64
+        from io import BytesIO
+        from PIL import Image
+        obj=json.loads((studio.ROOT/"examples/little-shadow.json").read_text())
+        result=studio.scene_preview({"scene":obj["scenes"][2],"format":"square","age_group":"6-9","time":5})
+        self.assertEqual(result["normalized_scene"]["layout"],"world")
+        im=Image.open(BytesIO(base64.b64decode(result["image"].split(",",1)[1])))
+        self.assertEqual(im.size,(720,720))
+        early=studio.scene_preview({"scene":obj["scenes"][2],"format":"square","time":0})
+        self.assertNotEqual(early["image"],result["image"])
+    def test_garden_preview_previous_scene(self):
+        r=studio.scene_preview({"scene":{"layout":"illustrated","environment":"garden","action":"sprout","duration":5},"previous_scene":{"environment":"garden","action":"root","duration":5},"format":"wide","time":0})
+        self.assertTrue(r["normalized_scene"]["root_already_shown"])
     def test_timestamp(self):
         self.assertEqual(studio.srt_time(61.234),"00:01:01,234")
 if __name__=="__main__": unittest.main()

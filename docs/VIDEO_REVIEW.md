@@ -24,3 +24,13 @@ Reviewed actual decoded final export with Watch-video (15 sampled frames ~2 s ap
 - Next: organic path shapes, character poses/acting rather than sliding, richer world texture, visually explicit time-passing cue before flowering, test other formats and live authorized narration. The broader engine needs reusable scene environments and child-appropriate story direction.
 
 18 unit tests pass; JavaScript syntax check passed. No audio was generated or imported.
+
+## Pass 2: Bunny's mysterious shadow (27.4 seconds)
+New independent square story, grounded in [Smithsonian Science in Pre-K](https://scienceinprek.si.edu/science-light-and-shadows) and the [Smithsonian shadow activities guide](https://hte.si.edu/Activities/shadows_activities.pdf). Actual 720×720 H.264 constrained baseline/yuv420p MP4 passed full decode. Reviewed 12 sampled frames, plus dense samples of the opening hop and rising-Sun/shortening-shadow passage.
+
+- Replaced an abstract shadow shape with a flattened silhouette of the same moving rabbit pose. The character hops once and its shadow tracks it on the ground; it is simplified illustrative projection, not ray tracing.
+- The same scene, meadow colors, ground landmarks and mascot proportions persist. The close view clarifies the rays reaching Bunny, then a wide fixed camera demonstrates the rise of the Sun against an unchanged background. An earlier camera pullback obscured the apparent rise; reviewed and corrected it. Shadow length and position change alongside light position, instead of fade swaps.
+- Caption groups are readable in the sampled square frames; timing is still estimated. No sound or voice is generated.
+- Remaining: fuller intentional character expression/physical poses, story-specific backgrounds, longer-form variations and reflow across other aspect ratios (this story is authored for square). Adult educational review and real speech alignment remain essential.
+
+Verified 22 unit tests, JavaScript syntax, live local HTTP example loading and scene preview including age-band camera limits. No external asset uploads or paid services.

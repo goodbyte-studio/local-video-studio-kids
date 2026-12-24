@@ -160,9 +160,9 @@ def presenter(t,talking=False):
     else:d.arc((151,190,196,214),6,174,fill=INK,width=3)
     return im
 
-def mascot(t,talking=False):
+def mascot(t,talking=False,ground=True):
     im=Image.new("RGBA",(340,480),(0,0,0,0));d=ImageDraw.Draw(im)
-    d.ellipse((60,427,287,462),fill="#e9dcca")
+    if ground:d.ellipse((60,427,287,462),fill="#e9dcca")
     # Soft rabbit with long ears, soft-color overalls, and expressive eyes.
     outline="#6a4a4a";fur="#f8d8c1";pink="#eaa6b2";teal="#8cc3ab"
     d.rounded_rectangle((105,22,153,169),radius=24,fill=fur,outline=outline,width=4)

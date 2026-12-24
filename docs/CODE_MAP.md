@@ -13,3 +13,7 @@
 
 Kids-specific modules: kids.py validates age bands and gently constrains motion. audio_edit.py analyzes rhythm markers from existing authorized audio only. prompts/kids-policy.md is applied to all production crew prompts. illustration.py uses original rabbit mascot and storybook props. The default HTTP port is 8766, with separate workspace storage. No trend discovery endpoints in this edition.
 - garden.py: persistent layered garden environment with distinct seed, rain, sprout and bloom visual actions; studio routes selected scenes here rather than the isolated illustration stage.
+
+- world.py: data-only layered 2D renderer, bounded visual paths and age-aware camera limits, static canvas, original mascot and stylized shadow silhouette.
+- POST /scene-preview: actual rendered shot still at chosen second; preserves preceding root state for garden shots. No final subtitles or sound.
+- GET /examples/little-seed and /examples/little-shadow: allowlisted source-linked sample stories.
