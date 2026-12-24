@@ -26,3 +26,5 @@ Storyboards now label the hook, development, payoff and closing takeaway. The op
 
 ### Continuous story environment
 The seed example now uses a persistent illustrated garden rather than unrelated cutout icons. A scene can explicitly choose the Garden environment and Seed / Rain / Sprout / Bloom action. The same soil, sky and plant location carry across the story; cloud/seed proportions are intentional, actual raindrops move toward the soil, a root grows down, a shoot grows up, and a flower blooms. The mascot is an occasional narrator, not a required overlay on each shot. This first continuous environment is topic-specific; more environments and a general visual continuity system are planned. Default stage remains available for other topics.
+
+Playback compatibility: every final MP4 is verified for H.264 4:2:0 pixel format and remuxed with fast-start metadata. Avoid H.264 High 4:4:4 exports, which may fail on common phone/browser players.
