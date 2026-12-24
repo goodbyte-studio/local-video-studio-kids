@@ -1,0 +1,9 @@
+# Kids edition release quality bar
+- Adult creator runs locally on Windows without collecting children's data.
+- Match selected age band; check understandable language, original characters, source accuracy, calm pacing and no unsafe activities or manipulative calls to action.
+- Review source and copyright permissions for every imported recording, image and video including sound effects. Review exported audio and loudness.
+- Verify real local speech service with a warm adult narrator, pronunciation, word-level captions and synchronized visuals.
+- Verify narration, licensed audio mixing and optional rhythm analysis with a rights-cleared sample.
+- Render every format and inspect title/caption safe areas and motion transitions.
+- Add project media persistence, scene preview and accessible controls.
+- Respect made-for-kids audience settings, applicable laws and platform policies. No automatic upload.
