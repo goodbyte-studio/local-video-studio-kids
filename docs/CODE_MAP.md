@@ -17,3 +17,5 @@ Kids-specific modules: kids.py validates age bands and gently constrains motion.
 - world.py: data-only layered 2D renderer, bounded visual paths and age-aware camera limits, static canvas, original mascot and stylized shadow silhouette.
 - POST /scene-preview: actual rendered shot still at chosen second; preserves preceding root state for garden shots. No final subtitles or sound.
 - GET /examples/little-seed and /examples/little-shadow: allowlisted source-linked sample stories.
+- character.py: original 2D rabbit rig with named pose cues, eased body/face/hand interpolation, and articulated butterfly wings.
+- examples/build_butterfly.py: reproducible original story using a continuous meadow, character acting, and flight/landing cues; GET /examples/little-butterfly loads the editable sample.

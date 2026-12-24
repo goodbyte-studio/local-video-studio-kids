@@ -442,7 +442,7 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/":
             raw=(ROOT/"index.html").read_bytes();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
         if path=="/projects": self.reply(list_projects());return
-        if path in ("/examples/little-seed","/examples/little-shadow"):
+        if path in ("/examples/little-seed","/examples/little-shadow","/examples/little-butterfly"):
             self.reply(json.loads((ROOT/"examples"/(path.rsplit("/",1)[-1]+".json")).read_text(encoding="utf-8")));return
         if path.startswith("/project/"):
             try: self.reply(load_project(path.split("/")[-1]))

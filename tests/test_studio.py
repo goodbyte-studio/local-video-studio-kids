@@ -162,6 +162,34 @@ class StudioTests(unittest.TestCase):
     def test_garden_preview_previous_scene(self):
         r=studio.scene_preview({"scene":{"layout":"illustrated","environment":"garden","action":"sprout","duration":5},"previous_scene":{"environment":"garden","action":"root","duration":5},"format":"wide","time":0})
         self.assertTrue(r["normalized_scene"]["root_already_shown"])
+    def test_character_acting(self):
+        import character,world
+        pts=character.validate([{"t":0,"pose":"notice"},{"t":.1,"pose":"delighted"},{"t":2,"pose":"reach"},{"t":3.3,"pose":"wait"},{"t":4.8,"pose":"invalid"}],6,"3-5")
+        self.assertEqual([p["pose"] for p in pts],["notice","reach","wait"])
+        self.assertEqual(character.validate(pts,6,"3-5"),pts)
+        self.assertEqual(character.at(pts,0),character.POSES["notice"])
+        self.assertEqual(character.at(pts,6),character.POSES["wait"])
+        self.assertNotEqual(character.at(pts,1),character.POSES["reach"])
+        a=character.render(0,character.POSES["rest"])
+        b=character.render(0,character.POSES["reach"])
+        self.assertNotEqual(a.tobytes(),b.tobytes())
+        self.assertEqual(a.getchannel("A").getbbox()[3],b.getchannel("A").getbbox()[3])
+        raw={"items":[{"asset":"mascot","acting":pts},{"asset":"mascot_shadow","acting":pts}]}
+        spec=world.validate(raw,6,"3-5")
+        self.assertEqual(spec["items"][0]["acting"],spec["items"][1]["acting"])
+        self.assertEqual(world.validate(spec,6,"3-5"),spec)
+
+    def test_butterfly_wings_and_sample(self):
+        import character,json,world
+        self.assertEqual(character.butterfly(0,0).tobytes(),character.butterfly(1,0).tobytes())
+        self.assertNotEqual(character.butterfly(0,1).tobytes(),character.butterfly(.5,1).tobytes())
+        sample=studio.validate(json.loads((studio.ROOT/"examples/little-butterfly.json").read_text()))
+        self.assertEqual(sample["age_group"],"3-5")
+        self.assertEqual([s["arc_role"] for s in sample["scenes"]],["hook","build","payoff","closing"])
+        for s in sample["scenes"]:
+            self.assertEqual(world.validate(s["world"],s["duration"],"3-5"),s["world"])
+            self.assertEqual(world.PreparedWorld(s["world"]).frame(s,3,6,(360,360)).size,(360,360))
+
     def test_timestamp(self):
         self.assertEqual(studio.srt_time(61.234),"00:01:01,234")
 if __name__=="__main__": unittest.main()

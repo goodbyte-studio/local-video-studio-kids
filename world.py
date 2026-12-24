@@ -3,6 +3,7 @@ import math
 import re
 from PIL import Image, ImageDraw
 import illustration
+import character
 import motion
 
 COLORS=re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -79,11 +80,11 @@ def validate(raw,duration,age="6-9"):
         if asset in ("vector","canvas") and not shapes:continue
         if asset=="canvas" and items:continue
         defaults={"x":num(obj.get("x"),.5,-.3,1.3),"y":num(obj.get("y"),.5,-.3,1.3),"size":num(obj.get("size"),.30,.02,1.6),
-          "opacity":num(obj.get("opacity"),1),"angle":num(obj.get("angle"),0,-60,60)}
-        times=track(obj.get("keyframes"),defaults,{"x":(-.3,1.3),"y":(-.3,1.3),"size":(.02,1.6),"opacity":(0,1),"angle":(-60,60)},duration,min_gap=1 if age=="3-5" else .7,rates={"x":.30,"y":.30,"size":.30,"angle":35,"opacity":1.2})
+          "opacity":num(obj.get("opacity"),1),"angle":num(obj.get("angle"),0,-60,60),"flutter":num(obj.get("flutter"),0) if asset=="butterfly" else 0}
+        times=track(obj.get("keyframes"),defaults,{"x":(-.3,1.3),"y":(-.3,1.3),"size":(.02,1.6),"opacity":(0,1),"angle":(-60,60),"flutter":(0,1)},duration,min_gap=1 if age=="3-5" else .7,rates={"x":.30,"y":.30,"size":.30,"angle":35,"opacity":1.2,"flutter":1.0})
         start=num(obj.get("start"),0,0,duration);end=num(obj.get("end"),duration,0,duration)
         if end-start<(.8 if age=="3-5" else .6):continue
-        items.append({"name":str(obj.get("name",asset))[:60],"asset":asset,"shapes":shapes,"start":start,"end":end,**defaults,"keyframes":times})
+        items.append({"name":str(obj.get("name",asset))[:60],"asset":asset,"shapes":shapes,"start":start,"end":end,**defaults,"keyframes":times,"acting":character.validate(obj.get("acting"),duration,age) if asset in ("mascot","mascot_shadow") else []})
     if not items:return None
     camera=track(raw.get("camera"),{"x":.5,"y":.5,"zoom":1},{"x":(0,1),"y":(0,1),"zoom":(1,1.45 if age=="3-5" else 1.65)},duration,min_gap=1.4,rates={"x":.18,"y":.18,"zoom":.18})
     return {"background":color(raw.get("background"),DEFAULT_BG) or DEFAULT_BG,"items":items,"camera":camera,"intent":str(raw.get("intent",""))[:300]}
@@ -130,15 +131,17 @@ class PreparedWorld:
                 if cache_key not in self._static_cache:
                     self._static_cache[cache_key]=art.resize(size,Image.Resampling.BICUBIC)
                 im.alpha_composite(self._static_cache[cache_key]);continue
-            if item["asset"]=="mascot":art=illustration.mascot(t,talking,ground=False)
-            elif item["asset"]=="mascot_shadow":
+            if item["asset"] in ("mascot","mascot_shadow"):
+                art=character.render(t,character.at(item["acting"],t),talking) if item.get("acting") else illustration.mascot(t,talking,ground=False)
+            if item["asset"]=="butterfly" and any(k.get("flutter",0)>0 for k in item["keyframes"]):art=character.butterfly(t,p["flutter"])
+            if item["asset"]=="mascot_shadow":
                 # Use the same character pose for a stylized flattened projection on the ground.
-                alpha=illustration.mascot(t,talking,ground=False).getchannel("A")
+                alpha=art.getchannel("A")
                 alpha=alpha.crop(alpha.getbbox()).rotate(-90,expand=True).resize((480,160),Image.Resampling.LANCZOS)
                 art=Image.new("RGBA",alpha.size,"#536a60");art.putalpha(alpha)
             if art is None or p["opacity"]<=0:continue
             px=p["size"]*u;scale=px/max(art.width,art.height)
-            if item["asset"] not in ("mascot","mascot_shadow") and len(item["keyframes"])==1:
+            if item["asset"] not in ("mascot","mascot_shadow") and not (item["asset"]=="butterfly" and p.get("flutter",0)>0) and len(item["keyframes"])==1:
                 cache_key=(id(item),size)
                 if cache_key not in self._static_cache:
                     layer=Image.new("RGBA",size,(0,0,0,0))
