@@ -11,7 +11,7 @@ import trends
 import kids
 import garden
 import world
-from captioning import caption_chunks
+from captioning import estimated_spans, validate_manual, scene_spans
 import audio_edit
 import tempfile
 
@@ -160,7 +160,8 @@ def validate(obj):
     if obj.get("format","short") not in FORMATS: raise ValueError("Invalid format")
     obj["format"]=obj.get("format","short")
     obj.update(kids.envelope(obj))
-    obj["audio_rights"]=str(obj.get("audio_rights",""))[:3000]
+    obj["audio_rights"]=str(obj.get("audio_rights") or "")[:3000]
+    obj["bed_gain"]=motion.number(obj.get("bed_gain"),.10,0,.20)
     obj["bookends"]=obj.get("bookends") is not False
     obj["artwork"]=world.validate_artwork(obj.get("artwork"))
     count=len(obj["scenes"])
@@ -171,7 +172,8 @@ def validate(obj):
         fallback="complete" if count==1 else "hook" if i==0 else "closing" if i==count-1 else "payoff" if i==count-2 and count>=4 else "build"
         scene["arc_role"]=role if role in ("hook","build","payoff","closing","complete") else fallback
         scene["effect_at"]=motion.number(scene.get("effect_at"),0,0,scene["duration"])
-        scene["effect_volume"]=motion.number(scene.get("effect_volume"),.25,.05,.6)
+        scene["effect_volume"]=motion.number(scene.get("effect_volume"),.25,0,.6)
+        scene["captions"]=validate_manual(scene.get("captions"))
         scene["motion"]=scene.get("motion") if scene.get("motion") in motion.CAMERAS else "push"
         scene["layout"]=scene.get("layout") if scene.get("layout") in ("illustrated","card","world") else "illustrated"
         scene["prop"]=scene.get("prop") if scene.get("prop") in illustration.PROPS else "auto"
@@ -321,6 +323,26 @@ def scene_preview(data):
         buf=io.BytesIO();preview.save(buf,format="PNG")
     return {"image":"data:image/png;base64,"+base64.b64encode(buf.getvalue()).decode(),"time":t,"normalized_scene":scene}
 
+def caption_preview(data):
+    scene=validate({"format":data.get("format","short"),"age_group":data.get("age_group","6-9"),"artwork":data.get("artwork"),"scenes":[data["scene"]]})["scenes"][0]
+    audio=data.get("voice")
+    voice_seconds=None
+    if audio:
+        audio_edit.require_permission([{"voice":audio}],None,data.get("authorized"),data.get("notes"))
+        with tempfile.TemporaryDirectory(dir=WORK) as folder:
+            path=asset(audio,Path(folder)/"voice",audio_edit.AUDIO_EXTENSIONS)
+            voice_seconds=duration(path)
+            if voice_seconds<=0 or voice_seconds>180:raise ValueError("Narration must be a playable clip of up to three minutes")
+    seconds=max(scene["duration"],voice_seconds or 0)
+    spans=estimated_spans(scene["narration"],voice_seconds or seconds,max_chars=30 if data.get("format","short")=="short" else 38)
+    return {"cues":[{"start":round(a,3),"end":round(b,3),"text":t} for a,b,t in spans],
+            "voice_seconds":voice_seconds,"scene_seconds":seconds,"method":"Estimated phrases, not automatic speech alignment. Edit the times after listening."}
+
+def audio_record(role,scene,src,path):
+    name=str((src or {}).get("name",path.name)).replace(chr(92),"/").rsplit("/",1)[-1][:200]
+    return {"role":role,"scene":scene,"source_name":name,"sha256":hashlib.sha256(path.read_bytes()).hexdigest(),
+            "origin":"uploaded recording" if src else "operator-configured speech service"}
+
 def ensure_playable_mp4(path):
     # Browsers/phones frequently fail on H.264 High 4:4:4. Always export standard 4:2:0 with front-loaded metadata.
     info=json.loads(subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=codec_name,pix_fmt","-of","json",str(path)],timeout=30))
@@ -340,24 +362,32 @@ def apply_bookends(source,destination,seconds,lead=0.4,tail=1.0,color="0xFFF5E4"
     audio_filter=f"adelay={audio_delay}:all=1,apad=pad_dur={tail}"
     run(["ffmpeg","-y","-v","error","-i",str(source),"-vf",video_filter,"-af",audio_filter,"-t",str(seconds+lead+tail),"-c:v","libx264","-pix_fmt","yuv420p","-profile:v","baseline","-preset","veryfast","-threads","2","-c:a","aac","-movflags","+faststart",str(destination)])
 
-def render(job, obj, assets, bed, speech=None, burn=False, project_id=None):
+def render(job, obj, assets, bed, speech=None, burn=False, project_id=None, audio_authorized=False):
     try:
         folder=WORK/job
         fmt=obj["format"]; w,h=FORMATS[fmt]
+        audio_edit.require_permission(assets,bed,audio_authorized,obj.get("audio_rights",""))
+        manifest={"creator_attested_uploaded_audio":audio_authorized is True,"rights_notes":obj.get("audio_rights",""),"tracks":[],"caption_timing":[]}
         segments=[]; caption=[]; elapsed=0
         opening_offset=0.4 if obj.get("bookends",True) else 0
         for i,scene in enumerate(obj["scenes"]):
             JOBS[job]["status"]=f"Rendering scene {i+1}/{len(obj['scenes'])}"
             src=(assets[i] if i<len(assets) else {}) or {}
             image=asset(src.get("image"),folder/f"image{i}",{".png",".jpg",".jpeg",".webp"})
-            voice=asset(src.get("voice"),folder/f"voice{i}",{".wav",".mp3",".m4a",".ogg",".flac"})
-            effect=asset(src.get("effect"),folder/f"effect{i}",{".wav",".mp3",".m4a",".ogg",".flac"})
+            voice=asset(src.get("voice"),folder/f"voice{i}",audio_edit.AUDIO_EXTENSIONS)
+            effect=asset(src.get("effect"),folder/f"effect{i}",audio_edit.AUDIO_EXTENSIONS)
+            for role,path in (("voice",voice),("effect",effect)):
+                if path:manifest["tracks"].append(audio_record(role,i,src[role],path))
             if not voice and speech and scene["narration"].strip():
                 JOBS[job]["status"]=f"Requesting narration for scene {i+1}"
                 voice=request_narration(speech,scene["narration"],folder/f"generated_voice{i}.wav")
+                manifest["tracks"].append(audio_record("voice",i,None,voice))
             seconds=scene["duration"]
-            if voice: seconds=max(seconds,duration(voice))
+            voice_seconds=duration(voice) if voice else None
+            if voice_seconds is not None:seconds=max(seconds,voice_seconds)
             if seconds>180: raise ValueError("Scene exceeds three minutes")
+            spans,timing_mode=scene_spans(scene,seconds,voice_seconds,30 if fmt=="short" else 38)
+            manifest["caption_timing"].append({"scene":i,"mode":timing_mode,"voice_seconds":voice_seconds,"scene_seconds":seconds})
             segment=folder/f"scene{i}.mp4"
             if scene.get("layout") in ("illustrated","world"):
                 render_illustrated(scene,i,len(obj["scenes"]),w,h,seconds,image,voice,segment,obj.get("artwork"))
@@ -382,22 +412,18 @@ def render(job, obj, assets, bed, speech=None, burn=False, project_id=None):
                 run(["ffmpeg","-y","-v","error","-i",str(segment),"-i",str(effect),"-filter_complex",f"[1:a]adelay={delay}:all=1,volume={gain}[sfx];[0:a][sfx]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]","-map","0:v","-map","[a]","-c:v","copy","-c:a","aac","-t",str(seconds),str(mixed)])
                 mixed.replace(segment)
             segments.append(segment)
-            words=scene["narration"].split()
-            chunks=caption_chunks(words)
-            offset=0
-            for chunk in chunks:
-                start=opening_offset+elapsed+seconds*offset/len(words); offset+=len(chunk)
-                end=opening_offset+elapsed+seconds*offset/len(words)
-                caption.append(f"{len(caption)+1}\n{srt_time(start)} --> {srt_time(end)}\n{' '.join(chunk)}\n")
+            for start,end,phrase in spans:
+                caption.append(f"{len(caption)+1}\n{srt_time(opening_offset+elapsed+start)} --> {srt_time(opening_offset+elapsed+end)}\n{phrase}\n")
             elapsed+=seconds
         (folder/"captions.srt").write_text("\n".join(caption),encoding="utf-8")
         (folder/"concat.txt").write_text("\n".join("file '"+p.name+"'" for p in segments),encoding="utf-8")
         master=folder/"joined.mp4"
         run(["ffmpeg","-y","-v","error","-f","concat","-safe","1","-i",str(folder/"concat.txt"),"-c","copy",str(master)])
-        bed_path=asset(bed,folder/"background",{".wav",".mp3",".m4a",".ogg",".flac"})
+        bed_path=asset(bed,folder/"background",audio_edit.AUDIO_EXTENSIONS)
         final=folder/"video.mp4"
         if bed_path:
-            run(["ffmpeg","-y","-v","error","-i",str(master),"-stream_loop","-1","-i",str(bed_path),"-filter_complex",f"[0:a]volume=1[a];[1:a]volume=0.10,afade=t=in:d=0.25,afade=t=out:st={max(0,elapsed-.45)}:d=0.45[b];[a][b]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]","-map","0:v","-map","[a]","-c:v","copy","-c:a","aac","-t",str(elapsed),str(final)])
+            manifest["tracks"].append(audio_record("background",None,bed,bed_path))
+            run(["ffmpeg","-y","-v","error","-i",str(master),"-stream_loop","-1","-i",str(bed_path),"-filter_complex",f"[0:a]volume=1[a];[1:a]volume={obj['bed_gain']},afade=t=in:d=0.25,afade=t=out:st={max(0,elapsed-.45)}:d=0.45[b];[a][b]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]","-map","0:v","-map","[a]","-c:v","copy","-c:a","aac","-t",str(elapsed),str(final)])
         else: shutil.copyfile(master,final)
         if obj.get("bookends",True):
             bookended=folder/"bookended.mp4"
@@ -409,13 +435,14 @@ def render(job, obj, assets, bed, speech=None, burn=False, project_id=None):
             burned.replace(final)
         ensure_playable_mp4(final)
         (folder/"storyboard.json").write_text(json.dumps(obj,indent=2,ensure_ascii=False),encoding="utf-8")
+        atomic_json(folder/"audio-rights.json",manifest)
         if project_id:
             project=project_path(project_id)
             export=project/"final-production"/job
             export.mkdir()
-            for file in ("video.mp4","captions.srt","storyboard.json"): shutil.copyfile(folder/file,export/file)
+            for file in ("video.mp4","captions.srt","storyboard.json","audio-rights.json"): shutil.copyfile(folder/file,export/file)
             atomic_json(project/"trials"/(job+".json"),{"job":job,"format":fmt,"seconds":elapsed,"scene_count":len(segments),"burned_captions":burn})
-        JOBS[job].update(status="complete",video=f"/output/{job}/video.mp4",captions=f"/output/{job}/captions.srt",storyboard=f"/output/{job}/storyboard.json")
+        JOBS[job].update(status="complete",video=f"/output/{job}/video.mp4",captions=f"/output/{job}/captions.srt",storyboard=f"/output/{job}/storyboard.json",audio_rights=f"/output/{job}/audio-rights.json")
     except subprocess.CalledProcessError:
         JOBS[job]["status"]="error"; JOBS[job]["error"]="FFmpeg failed. Check files, codecs and installation."
     except Exception as ex:
@@ -450,18 +477,18 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/":
             raw=(ROOT/"index.html").read_bytes();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
         if path=="/projects": self.reply(list_projects());return
-        if path in ("/examples/little-seed","/examples/little-shadow","/examples/little-butterfly","/examples/little-shadow-portrait"):
+        if path in ("/examples/little-seed","/examples/little-shadow","/examples/little-butterfly","/examples/little-shadow-portrait","/examples/little-counting"):
             self.reply(json.loads((ROOT/"examples"/(path.rsplit("/",1)[-1]+".json")).read_text(encoding="utf-8")));return
         if path.startswith("/project/"):
             try: self.reply(load_project(path.split("/")[-1]))
             except (ValueError,OSError) as ex: self.reply({"error":"Project not found"},404)
             return
         if path.startswith("/job/"): self.reply(JOBS.get(path.split("/")[-1],{"status":"unknown"}));return
-        match=re.fullmatch(r"/output/([a-f0-9]{32})/(video\.mp4|captions\.srt|storyboard\.json)",path)
+        match=re.fullmatch(r"/output/([a-f0-9]{32})/(video\.mp4|captions\.srt|storyboard\.json|audio-rights\.json)",path)
         if match:
             item=WORK/match[1]/match[2]
             if item.is_file():
-                self.send_response(200);self.send_header("Content-Type",{"video.mp4":"video/mp4","captions.srt":"application/x-subrip","storyboard.json":"application/json"}[match[2]]);self.send_header("Content-Length",str(item.stat().st_size));self.end_headers()
+                self.send_response(200);self.send_header("Content-Type",{"video.mp4":"video/mp4","captions.srt":"application/x-subrip","storyboard.json":"application/json","audio-rights.json":"application/json"}[match[2]]);self.send_header("Content-Length",str(item.stat().st_size));self.end_headers()
                 with item.open("rb") as f: shutil.copyfileobj(f,self.wfile)
                 return
         self.reply({"error":"Not found"},404)
@@ -472,13 +499,14 @@ class Handler(BaseHTTPRequestHandler):
             n=int(self.headers.get("Content-Length","0"))
             if n<=0 or n>MAX_BODY: return self.reply({"error":"Request too large or empty"},413)
             obj=json.loads(self.rfile.read(n))
+            if self.path=="/caption-preview": return self.reply(caption_preview(obj))
             if self.path=="/scene-preview": return self.reply(scene_preview(obj))
             if self.path=="/project/save": return self.reply(save_project(obj))
             if self.path=="/research": return self.reply(research(obj))
             if self.path=="/rhythm":
-                if not obj.get("authorized"):raise ValueError("Confirm you are authorized to use this recording")
+                audio_edit.require_permission([],obj.get("audio"),obj.get("authorized"),obj.get("notes"))
                 with tempfile.TemporaryDirectory(dir=WORK) as folder:
-                    path=asset(obj.get("audio"),Path(folder)/"audio",{".wav",".mp3",".m4a",".ogg",".flac"})
+                    path=asset(obj.get("audio"),Path(folder)/"audio",audio_edit.AUDIO_EXTENSIONS)
                     if not path:raise ValueError("Choose an authorized audio file")
                     return self.reply(audio_edit.analyze(path))
             if self.path=="/plan": return self.reply(crew_plan(obj) if obj.get("production_team") else plan(obj))
@@ -494,13 +522,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not shutil.which("ffmpeg") or not shutil.which("ffprobe"): raise ValueError("Install FFmpeg and FFprobe")
                 if any(x["status"] not in ("complete","error") for x in JOBS.values()): raise ValueError("A render is already running")
                 story=validate(obj["story"])
-                if (obj.get("bed") or any(a.get("effect") or a.get("voice") for a in obj.get("assets",[]) if isinstance(a,dict))) and not obj.get("audio_authorized"):raise ValueError("Confirm rights to the uploaded audio")
-                if (obj.get("bed") or any(a.get("effect") or a.get("voice") for a in obj.get("assets",[]) if isinstance(a,dict))) and not str(story.get("audio_rights","")).strip():raise ValueError("Record the track source and permission in audio rights notes")
+                assets=obj.get("assets",[])
+                if not isinstance(assets,list) or len(assets)>len(story["scenes"]):raise ValueError("Invalid scene media list")
+                audio_edit.require_permission(assets,obj.get("bed"),obj.get("audio_authorized"),story.get("audio_rights",""))
                 job=uuid.uuid4().hex
                 project_id=obj.get("project_id")
                 if project_id and not (project_path(project_id)/"project.json").is_file(): raise ValueError("Unknown project")
                 (WORK/job).mkdir()
-                JOBS[job]={"status":"queued"};threading.Thread(target=render,args=(job,story,obj.get("assets",[]),obj.get("bed"),obj.get("speech"),bool(obj.get("burn")),project_id),daemon=True).start()
+                JOBS[job]={"status":"queued"};threading.Thread(target=render,args=(job,story,obj.get("assets",[]),obj.get("bed"),obj.get("speech"),bool(obj.get("burn")),project_id,obj.get("audio_authorized") is True),daemon=True).start()
                 return self.reply({"job":job})
             return self.reply({"error":"Not found"},404)
         except Exception as ex: self.reply({"error":str(ex)[:300]},400)

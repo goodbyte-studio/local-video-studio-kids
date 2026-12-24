@@ -225,6 +225,36 @@ class StudioTests(unittest.TestCase):
         result=studio.scene_preview({"scene":short["scenes"][2],"artwork":short["artwork"],"format":"short","age_group":"6-9","time":5})
         self.assertEqual(result["normalized_scene"]["world"]["frame_format"],"short")
 
+    def test_audio_permission_and_manual_timing(self):
+        import audio_edit,captioning
+        audio={"name":"example.wav","data":"eA=="}
+        for authorized,notes in [(False,"source"),(True,""),("true","source")]:
+            with self.assertRaises(ValueError):audio_edit.require_permission([{"voice":audio}],None,authorized,notes)
+        self.assertEqual(audio_edit.require_permission([{"voice":audio}],None,True,"original recording"),[("voice",0,audio)])
+        self.assertEqual(audio_edit.require_permission([],None,False,""),[])
+        cues=[{"start":.2,"end":1.1,"text":"One!"},{"start":2.1,"end":3,"text":"Two!"}]
+        spans,mode=captioning.scene_spans({"narration":"Ignored estimate","captions":cues},4)
+        self.assertEqual(spans,[(.2,1.1,"One!"),(2.1,3.0,"Two!")]);self.assertEqual(mode,"manual")
+        with self.assertRaises(ValueError):captioning.scene_spans({"captions":cues},2)
+        for bad in [[{"start":0,"end":float("nan"),"text":"bad"}],[{"start":0,"end":2,"text":"one"},{"start":1,"end":3,"text":"two"}],[{"start":"0","end":1,"text":"no"}]]:
+            with self.assertRaises(ValueError):captioning.validate_manual(bad)
+        spans,mode=captioning.scene_spans({"narration":"Look at this little seed."},5,1.2)
+        self.assertAlmostEqual(spans[-1][1],1.2);self.assertEqual(mode,"estimated narration duration")
+
+    def test_counting_manual_story(self):
+        import json,world
+        j=studio.validate(json.loads((studio.ROOT/"examples/little-counting.json").read_text()))
+        self.assertEqual(j["age_group"],"3-5")
+        for scene in j["scenes"]:
+            self.assertTrue(scene["captions"])
+            self.assertEqual(world.PreparedWorld(scene["world"],j["artwork"]).frame(scene,3,scene["duration"],(360,360)).size,(360,360))
+
+    def test_caption_preview_estimates_without_audio(self):
+        result=studio.caption_preview({"scene":{"duration":5,"narration":"One flower. Two flowers."},"format":"short"})
+        self.assertIsNone(result["voice_seconds"])
+        self.assertEqual(result["cues"][-1]["end"],5)
+        self.assertIn("not automatic speech alignment",result["method"])
+
     def test_timestamp(self):
         self.assertEqual(studio.srt_time(61.234),"00:01:01,234")
 if __name__=="__main__": unittest.main()
