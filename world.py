@@ -97,7 +97,7 @@ def validate(raw,duration,age="6-9",artwork=None):
             definition=artwork[ref]
             if asset is not None and asset!=definition["asset"]:raise ValueError("Artwork reference type mismatch: "+ref)
             asset=definition["asset"]
-        if not isinstance(asset,str) or asset not in illustration.PROPS+("mascot","mascot_shadow","vector","canvas") or asset in ("auto","none","custom"):continue
+        if not isinstance(asset,str) or asset not in illustration.PROPS+("mascot","mascot_shadow","vector","canvas","image") or asset in ("auto","none","custom"):continue
         shapes=[] if ref else clean_shapes(obj.get("shapes")) if asset in ("vector","canvas") else []
         if asset in ("vector","canvas") and not shapes and not ref:continue
         if asset=="canvas" and items:continue
@@ -142,7 +142,7 @@ def draw_vector(shapes):
     return im
 
 class PreparedWorld:
-    def __init__(self,spec,artwork=None):
+    def __init__(self,spec,artwork=None,image=None):
         self.spec=spec
         self.sprites=[]
         self._static_cache={}
@@ -151,6 +151,10 @@ class PreparedWorld:
                 item={**item,"shapes":(artwork or {})[item["ref"]]["shapes"]}
             if item["asset"] in ("vector","canvas"):art=draw_vector(item["shapes"])
             elif item["asset"] in ("mascot","mascot_shadow"):art=None
+            elif item["asset"]=="image":
+                if image is None:raise ValueError("Directed storybook world needs the scene image")
+                with Image.open(image) as source:art=source.convert("RGBA")
+                art.thumbnail((1600,1600),Image.Resampling.LANCZOS)
             else:art=illustration.prop_art(item["asset"],None)
             self.sprites.append((item,art))
 

@@ -7,3 +7,5 @@
 - Render every format and inspect title/caption safe areas and motion transitions.
 - Add project media persistence, scene preview and accessible controls.
 - Respect made-for-kids audience settings, applicable laws and platform policies. No automatic upload.
+
+Pass 7: project media persistence, saved local image preview/playback of authorized voice, saved audio probe/rhythm and original image-layer animation are covered in local tests. External media permissions, real narration, mobile UI and clean Windows launch still need creator verification.

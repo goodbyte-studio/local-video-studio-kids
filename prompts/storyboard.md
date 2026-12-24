@@ -19,3 +19,5 @@ Character acting: a mascot (or matching mascot_shadow) can include acting: [{"t"
 Butterfly assets can include flutter: 0 (stationary/resting) to 1 (gentle wing motion), and animate flutter in their keyframes. Reduce it to zero at a landing and resume at departure; do not add random perpetual motion.
 
 Share consistent visual geometry at storyboard level: "artwork": {"meadow":{"asset":"canvas","shapes":[...]}} (maximum 40 definitions). A scene world item may refer to it using {"ref":"meadow"}; vector items also retain their own x/y/size and keyframes. Reuse the same definition instead of copying scenery and changing it accidentally. Include world.frame_format ("wide", "square", "short") matching authored format; switching format fits the original proportions safely, but compose for the target format if possible. Keep the child-specific motion/camera limits and no executable art.
+
+An "image" directed-world asset refers only to an actual adult-selected, rights-cleared scene illustration. Do not invent attached media or choose this asset without supplied image information.

@@ -23,3 +23,5 @@ Kids-specific modules: kids.py validates age bands and gently constrains motion.
 - audio_edit.require_permission and studio.audio_record: per-import rights checks and content fingerprint manifest; captioning.scene_spans, validate_manual and POST /caption-preview: explicit cue editing or actual clip-duration-based estimations. tests/run_audio_smoke.py: opt-in HTTP import and rendering verification using an existing silent fixture.
 
 - gateway.py: sanitized loopback gateway failures and strict JSON/model-list parsing; tests/mock_gateway.py and tests/run_gateway_smoke.py exercise real HTTP without external AI calls. examples/build_shapes.py builds the matching-shapes lesson.
+
+- media_store.py: project-scoped content-addressed private images and audio, validated file formats, rights attestation and hash checks. examples/build_leaf_media.py: original transparent leaf and editable continuous story; tests/run_media_smoke.py: actual local save/reopen, caption and rhythm analysis, media preview and export.
