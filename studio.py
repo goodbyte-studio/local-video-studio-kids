@@ -15,6 +15,7 @@ import world
 from captioning import estimated_spans, validate_manual, scene_spans
 import audio_edit
 import media_store
+import publishing
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
@@ -540,13 +541,20 @@ class Handler(BaseHTTPRequestHandler):
         if path=="/":
             raw=(ROOT/"index.html").read_bytes();self.send_response(200);self.send_header("Content-Type","text/html; charset=utf-8");self.send_header("Content-Length",str(len(raw)));self.end_headers();self.wfile.write(raw);return
         if path=="/projects": self.reply(list_projects());return
-        if path in ("/examples/little-seed","/examples/little-shadow","/examples/little-butterfly","/examples/little-shadow-portrait","/examples/little-counting","/examples/little-shapes"):
+        if path in ("/examples/little-seed","/examples/little-shadow","/examples/little-butterfly","/examples/little-shadow-portrait","/examples/little-counting","/examples/little-shapes","/examples/little-moon"):
             self.reply(json.loads((ROOT/"examples"/(path.rsplit("/",1)[-1]+".json")).read_text(encoding="utf-8")));return
         if path.startswith("/project/"):
             try: self.reply(load_project(path.split("/")[-1]))
             except (ValueError,OSError) as ex: self.reply({"error":"Project not found"},404)
             return
         if path.startswith("/job/"): self.reply(JOBS.get(path.split("/")[-1],{"status":"unknown"}));return
+        package=re.fullmatch(r"/output/([a-f0-9]{32})/(review-[a-f0-9]{32}\.zip)",path)
+        if package:
+            item=WORK/package[1]/package[2]
+            if item.is_file() and not item.is_symlink() and not item.parent.is_symlink():
+                self.send_response(200);self.send_header("Content-Type","application/zip");self.send_header("Content-Disposition",'attachment; filename="publishing-review.zip"');self.send_header("Content-Length",str(item.stat().st_size));self.end_headers()
+                with item.open("rb") as f:shutil.copyfileobj(f,self.wfile)
+                return
         match=re.fullmatch(r"/output/([a-f0-9]{32})/(video\.mp4|captions\.srt|storyboard\.json|audio-rights\.json|media-manifest\.json)",path)
         if match:
             item=WORK/match[1]/match[2]
@@ -567,6 +575,18 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=="/scene-preview": return self.reply(scene_preview(obj))
             if self.path=="/project/save": return self.reply(save_project(obj))
             if self.path=="/research": return self.reply(research(obj))
+            if self.path in ("/publishing/preview","/publishing/package"):
+                job=obj.get("job")
+                if not isinstance(job,str) or JOBS.get(job,{}).get("status")!="complete":raise ValueError("Select a completed render")
+                folder=publishing.completed_folder(WORK,job)
+                edits=obj.get("edits") or {}
+                if not isinstance(edits,dict):raise ValueError("Invalid draft metadata")
+                if self.path=="/publishing/package":
+                    if obj.get("adult_review") is not True:raise ValueError("Confirm adult review of this completed draft before preparing its local package")
+                    path,draft,jpg=publishing.make_package(folder,edits,edition="kids")
+                    return self.reply({"draft":draft,"thumbnail":"data:image/jpeg;base64,"+base64.b64encode(jpg).decode(),"download":f"/output/{job}/{path.name}"})
+                draft,jpg=publishing.preview(folder,edits,edition="kids")
+                return self.reply({"draft":draft,"thumbnail":"data:image/jpeg;base64,"+base64.b64encode(jpg).decode()})
             if self.path=="/rhythm":
                 audio_edit.require_permission([],obj.get("audio"),obj.get("authorized"),obj.get("notes"))
                 with tempfile.TemporaryDirectory(dir=WORK) as folder:

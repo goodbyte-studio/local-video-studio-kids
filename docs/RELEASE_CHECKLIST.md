@@ -9,3 +9,5 @@
 - Respect made-for-kids audience settings, applicable laws and platform policies. No automatic upload.
 
 Pass 7: project media persistence, saved local image preview/playback of authorized voice, saved audio probe/rhythm and original image-layer animation are covered in local tests. External media permissions, real narration, mobile UI and clean Windows launch still need creator verification.
+
+Pass 8: local publishing review with fixed made-for-kids designation, explicit adult acknowledgment and file integrity checks; no external posting. 44 tests pass. Still needs clean Windows launch, live gateway/research, real natural narration, content/rights review and future approved publishing integration.
