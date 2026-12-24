@@ -14,6 +14,7 @@ import garden
 import world
 from captioning import estimated_spans, validate_manual, scene_spans
 import audio_edit
+import music_sync
 import media_store
 import publishing
 import tempfile
@@ -202,7 +203,9 @@ def validate(obj):
     obj["format"]=obj.get("format","short")
     obj.update(kids.envelope(obj))
     obj["audio_rights"]=str(obj.get("audio_rights") or "")[:3000]
-    obj["bed_gain"]=motion.number(obj.get("bed_gain"),.10,0,.20)
+    obj["bed_gain"]=motion.number(obj.get("bed_gain"),.10,0,.18)
+    obj["bed_duck"]=obj.get("bed_duck") is not False
+    obj["bed_loop"]=obj.get("bed_loop") is not False
     obj["bookends"]=obj.get("bookends") is not False
     obj["artwork"]=world.validate_artwork(obj.get("artwork"))
     count=len(obj["scenes"])
@@ -483,7 +486,16 @@ def render(job, obj, assets, bed, speech=None, burn=False, project_id=None, audi
         final=folder/"video.mp4"
         if bed_path:
             record=audio_record("background",None,bed,bed_path);manifest["tracks"].append(record);media_manifest["selected_inputs"].append(record)
-            run(["ffmpeg","-y","-v","error","-i",str(master),"-stream_loop","-1","-i",str(bed_path),"-filter_complex",f"[0:a]volume=1[a];[1:a]volume={obj['bed_gain']},afade=t=in:d=0.25,afade=t=out:st={max(0,elapsed-.45)}:d=0.45[b];[a][b]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]","-map","0:v","-map","[a]","-c:v","copy","-c:a","aac","-t",str(elapsed),str(final)])
+            mix_args=["ffmpeg","-y","-v","error","-i",str(master)]
+            if obj["bed_loop"]:mix_args+=["-stream_loop","-1"]
+            mix_args+=["-i",str(bed_path),"-filter_complex",music_sync.mix_filter(elapsed,obj["bed_gain"],"kids",duck=obj["bed_duck"]),"-map","0:v","-map","[a]","-c:v","copy","-c:a","aac","-t",str(elapsed),str(final)]
+            run(mix_args)
+            manifest["background_mix"]={"profile":"kids","ducking":obj["bed_duck"],"loop":obj["bed_loop"],"gain":obj["bed_gain"],"detector":"primary rendered audio (voice and effects)","speech_timing":"unchanged"}
+            try:
+                analysis=music_sync.analyze_authorized(bed_path,authorized=audio_authorized,rights_notes=obj.get("audio_rights",""))
+                manifest["background_mix"]["rhythm"]={**analysis,"visual_suggestions":music_sync.storyboard_suggestions(obj,analysis,duration(bed_path),"kids",actual_scene_durations=[x["scene_seconds"] for x in manifest["caption_timing"]]),"timeline":"before bookends"}
+            except (ValueError,RuntimeError,subprocess.SubprocessError):
+                manifest["background_mix"]["rhythm"]={"note":"Rhythm analysis unavailable; audio mix preserved."}
         else: shutil.copyfile(master,final)
         if obj.get("bookends",True):
             bookended=folder/"bookended.mp4"
@@ -591,7 +603,12 @@ class Handler(BaseHTTPRequestHandler):
                 with tempfile.TemporaryDirectory(dir=WORK) as folder:
                     path=asset(obj.get("audio"),Path(folder)/"audio",audio_edit.AUDIO_EXTENSIONS,media_project(obj.get("project_id")))
                     if not path:raise ValueError("Choose an authorized audio file")
-                    return self.reply(audio_edit.analyze(path))
+                    analysis=music_sync.analyze_authorized(path,authorized=obj.get("authorized"),rights_notes=obj.get("notes"))
+                    if obj.get("story"):
+                        story=validate(obj["story"])
+                        analysis["visual_suggestions"]=music_sync.storyboard_suggestions(story,analysis,duration(path),"kids")
+                    analysis["timeline"]="Authored timing before bookends. Review calm, meaningful movement; do not snap every beat."
+                    return self.reply(analysis)
             if self.path=="/gateway/models":return self.reply(discover_models(obj))
             if self.path=="/gateway/check":return self.reply(check_model(obj))
             if self.path=="/plan": return self.reply(crew_plan(obj) if obj.get("production_team") else plan(obj))

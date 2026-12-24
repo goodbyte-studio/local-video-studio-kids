@@ -34,3 +34,7 @@ Pass 8 benchmark: 32.4-second square source-linked Moon lesson from actual local
 Ported the General Studio's safe local OpenAI-compatible gateway setup: pasted base URL or complete chat/models URL, masked ephemeral API key, explicit model discovery and selection, one optional connection test, and optional VIDEO_LLM_KEY fallback. Authorization, quota, malformed data and redirects have sanitized diagnostics. Requests bypass proxy variables and reject non-loopback URLs; credentials are not saved in projects or exports, and model credential echoes are rejected. The original age-group, learning/story/sing-along settings, kids audience contract and adult review requirements remain unchanged. All 48 unit tests and JavaScript syntax passed. Optional browser test requires a working local Chromium/Playwright; actual Windows gateway and browser acceptance remain pending.
 
 Authenticated HTTP smoke also passed all 5 production requests, actual silent MP4, saved project, header-only dummy key and key-free workspace/export checks.
+
+- The bed mix now supports quiet narration-triggered ducking and optional looping,
+  with advisory movement suggestions instead of automatic cue snapping. No
+  narration, script or caption timing changes are made by music sync.

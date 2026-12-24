@@ -69,3 +69,9 @@ After a completed render, **Publishing review** prepares a draft from that exact
 The offline ZIP contains the exact MP4, SRT, JPG thumbnail, title/description and metadata, media/audio rights records, content hashes and review-first checklist. Every revision is an **unapproved, not-uploaded local draft**, proposed private. The storyboard-derived topic labels are not verified search-demand data. Do not share project provenance notes without checking for private information. No YouTube account or OAuth connection exists yet.
 
 Load **Bunny and the changing Moon**, a source-linked four-scene lesson for ages 6–9, supported by [NASA's Moon Phases explanation](https://science.nasa.gov/moon/moon-phases/). The original garden uses the same Moon diameter on two nights; a simple side-view and a phase comparison explain changing visible illumination. Illustrative sizes/distances and North-oriented phase appearance are intentionally schematic, not literal astronomical scales. Run `python -m tests.run_publishing_smoke OUTPUT_DIR` for an opt-in actual local HTTP render and ZIP review verification; no external requests or speech/music generation.
+
+### Calm background mix
+Attach an authorized recording, confirm its rights, then analyze observed
+onsets. Background ducking helps keep the original narration clear, with
+quiet levels and review-only movement suggestions. See [music sync](docs/MUSIC_SYNC.md).
+No music is generated.

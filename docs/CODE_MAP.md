@@ -28,3 +28,7 @@ Kids-specific modules: kids.py validates age bands and gently constrains motion.
 
 - publishing.py: offline kids audience-fixed review metadata, actual selected-frame thumbnail and ZIP. studio.py /publishing/preview and /publishing/package require a completed local render; packaging additionally needs an adult review acknowledgment. tests/run_publishing_smoke.py uses the authored examples/build_moon.py lesson, verifies source link, rights/review gate, audience lock, package and hashes.
 - gateway.normalize_url, bearer_key and guard_secret provide loopback OpenAI endpoint normalization, transient UI credential/environment fallback, and echo rejection. index.html gatewayConfig supplies these fields only to local gateway discovery, probe, plan and generate routes; the Kids audience and adult-review settings are preserved. tests/run_gateway_ui.py is an optional browser acceptance check.
+
+- `music_sync.py`: rights-gated onset estimates, conservative review-only visual
+  suggestions and narration-first bed ducking. The kids profile limits gain and
+  avoids rapid visual rhythm snapping.
