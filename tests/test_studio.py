@@ -153,11 +153,11 @@ class StudioTests(unittest.TestCase):
         from io import BytesIO
         from PIL import Image
         obj=json.loads((studio.ROOT/"examples/little-shadow.json").read_text())
-        result=studio.scene_preview({"scene":obj["scenes"][2],"format":"square","age_group":"6-9","time":5})
+        result=studio.scene_preview({"scene":obj["scenes"][2],"artwork":obj.get("artwork"),"format":"square","age_group":"6-9","time":5})
         self.assertEqual(result["normalized_scene"]["layout"],"world")
         im=Image.open(BytesIO(base64.b64decode(result["image"].split(",",1)[1])))
         self.assertEqual(im.size,(720,720))
-        early=studio.scene_preview({"scene":obj["scenes"][2],"format":"square","time":0})
+        early=studio.scene_preview({"scene":obj["scenes"][2],"artwork":obj.get("artwork"),"format":"square","time":0})
         self.assertNotEqual(early["image"],result["image"])
     def test_garden_preview_previous_scene(self):
         r=studio.scene_preview({"scene":{"layout":"illustrated","environment":"garden","action":"sprout","duration":5},"previous_scene":{"environment":"garden","action":"root","duration":5},"format":"wide","time":0})
@@ -189,6 +189,41 @@ class StudioTests(unittest.TestCase):
         for s in sample["scenes"]:
             self.assertEqual(world.validate(s["world"],s["duration"],"3-5"),s["world"])
             self.assertEqual(world.PreparedWorld(s["world"]).frame(s,3,6,(360,360)).size,(360,360))
+
+    def test_shared_storybook_artwork(self):
+        import world,copy
+        shapes=[{"kind":"ellipse","fill":"#ffddaa"}]
+        raw={"items":[{"ref":"cloud","size":.2,"keyframes":[{"t":1,"x":1}]}],"frame_format":"square"}
+        art=world.validate_artwork({"cloud":{"asset":"vector","shapes":shapes}})
+        spec=world.validate(raw,5,"3-5",art)
+        self.assertEqual(spec["items"][0]["shapes"],[])
+        self.assertEqual(spec["items"][0]["ref"],"cloud")
+        self.assertEqual(world.validate(spec,5,"3-5",art),spec)
+        original=world.validate({"items":[{"asset":"vector","shapes":shapes,"size":.2,"keyframes":[{"t":1,"x":1}]}],"frame_format":"square"},5,"3-5")
+        a=world.PreparedWorld(spec,art).frame({"duration":5},2,5,(720,720))
+        b=world.PreparedWorld(original).frame({"duration":5},2,5,(720,720))
+        self.assertEqual(a.tobytes(),b.tobytes())
+        with self.assertRaises(ValueError):world.validate(raw,5,"3-5",{})
+        with self.assertRaises(ValueError):world.validate_artwork({"invalid":{"asset":"remote","shapes":shapes}})
+        self.assertEqual(world.composition_box((720,720),"square"),(0,0,720,720))
+        x,y,w,h=world.composition_box((720,1280),"square")
+        self.assertEqual(w,h)
+        self.assertGreater(y,100)
+
+    def test_shadow_short_relative_scale_and_preview(self):
+        import json,world
+        wide=studio.validate(json.loads((studio.ROOT/"examples/little-shadow.json").read_text()))
+        short=studio.validate(json.loads((studio.ROOT/"examples/little-shadow-portrait.json").read_text()))
+        for a,b in zip(wide["scenes"],short["scenes"]):
+            for x,y in zip(a["world"]["items"],b["world"]["items"]):
+                if x["asset"]=="canvas":continue
+                self.assertEqual(x["size"],y["size"])
+                self.assertAlmostEqual((x["y"]-.5)*720,(y["y"]-.485)*1280,places=4)
+            self.assertEqual(b["world"]["frame_format"],"short")
+            self.assertEqual(b["world"]["items"][-1]["acting"],next(i for i in b["world"]["items"] if i["asset"]=="mascot_shadow")["acting"])
+            self.assertEqual(world.PreparedWorld(b["world"],short["artwork"]).frame(b,3,b["duration"],(360,640)).size,(360,640))
+        result=studio.scene_preview({"scene":short["scenes"][2],"artwork":short["artwork"],"format":"short","age_group":"6-9","time":5})
+        self.assertEqual(result["normalized_scene"]["world"]["frame_format"],"short")
 
     def test_timestamp(self):
         self.assertEqual(studio.srt_time(61.234),"00:01:01,234")

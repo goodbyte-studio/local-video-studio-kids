@@ -19,3 +19,4 @@ Kids-specific modules: kids.py validates age bands and gently constrains motion.
 - GET /examples/little-seed and /examples/little-shadow: allowlisted source-linked sample stories.
 - character.py: original 2D rabbit rig with named pose cues, eased body/face/hand interpolation, and articulated butterfly wings.
 - examples/build_butterfly.py: reproducible original story using a continuous meadow, character acting, and flight/landing cues; GET /examples/little-butterfly loads the editable sample.
+- storyboard.artwork: project-wide named reusable vector/canvas data. world.validate_artwork validates, PreparedWorld resolves references at frame rendering, composition_box preserves authored aspect. examples/build_storybook_formats.py rebuilds a compact square and intentionally recomposed portrait shadow story without duplicating artwork.

@@ -3,7 +3,9 @@ import copy,json
 from pathlib import Path
 
 here=Path(__file__).parent
-meadow=copy.deepcopy(json.loads((here/"little-shadow.json").read_text())["scenes"][0]["world"]["items"][0])
+source=json.loads((here/"little-shadow.json").read_text())
+meadow=copy.deepcopy(source["scenes"][0]["world"]["items"][0])
+if "ref" in meadow:meadow.update(copy.deepcopy(source["artwork"][meadow.pop("ref")]))
 # Warm the sky and create a close meadow. Shapes are all original.
 meadow["shapes"][0]["fill"]="#e1efec"
 flower={"asset":"vector","name":"Wildflower","x":.73,"y":.55,"size":.32,"shapes":[

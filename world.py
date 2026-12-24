@@ -9,6 +9,8 @@ import motion
 COLORS=re.compile(r"^#[0-9a-fA-F]{6}$")
 KINDS=("ellipse","rect","roundrect","line","polygon","arc","text")
 DEFAULT_BG="#e5f2ec"
+ASPECTS={"wide":(16,9),"short":(9,16),"square":(1,1)}
+ART_ID=re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$")
 
 def color(value,default):
     if value is None or value=="none":return None
@@ -69,25 +71,57 @@ def at(points,t):
             return {k:a[k]+(b[k]-a[k])*f for k in a if k!="t"}
     return points[0]
 
-def validate(raw,duration,age="6-9"):
+def validate_artwork(raw):
+    """A bounded project-wide registry of reusable, data-only vector/canvas shapes."""
+    if raw is None:return {}
+    if not isinstance(raw,dict) or len(raw)>40:raise ValueError("Artwork must be an object with at most 40 definitions")
+    result={}
+    for name,definition in raw.items():
+        if not isinstance(name,str) or not ART_ID.fullmatch(name):raise ValueError("Invalid artwork ID")
+        if not isinstance(definition,dict) or definition.get("asset") not in ("vector","canvas"):raise ValueError("Artwork definitions must use vector or canvas assets")
+        shapes=clean_shapes(definition.get("shapes"))
+        if not shapes:raise ValueError("Artwork "+name+" needs valid shapes")
+        result[name]={"asset":definition["asset"],"shapes":shapes}
+    return result
+
+def validate(raw,duration,age="6-9",artwork=None):
     if not isinstance(raw,dict):return None
     items=[]
     for obj in bounded_list(raw.get("items"),10 if age=="3-5" else 14):
         if not isinstance(obj,dict):continue
         asset=obj.get("asset")
+        ref=obj.get("ref")
+        if ref is not None:
+            if obj.get("shapes"):raise ValueError("Use inline shapes or an artwork reference, not both")
+            if not isinstance(ref,str) or ref not in (artwork or {}):raise ValueError("Unknown artwork reference: "+str(ref)[:64])
+            definition=artwork[ref]
+            if asset is not None and asset!=definition["asset"]:raise ValueError("Artwork reference type mismatch: "+ref)
+            asset=definition["asset"]
         if not isinstance(asset,str) or asset not in illustration.PROPS+("mascot","mascot_shadow","vector","canvas") or asset in ("auto","none","custom"):continue
-        shapes=clean_shapes(obj.get("shapes")) if asset in ("vector","canvas") else []
-        if asset in ("vector","canvas") and not shapes:continue
+        shapes=[] if ref else clean_shapes(obj.get("shapes")) if asset in ("vector","canvas") else []
+        if asset in ("vector","canvas") and not shapes and not ref:continue
         if asset=="canvas" and items:continue
         defaults={"x":num(obj.get("x"),.5,-.3,1.3),"y":num(obj.get("y"),.5,-.3,1.3),"size":num(obj.get("size"),.30,.02,1.6),
           "opacity":num(obj.get("opacity"),1),"angle":num(obj.get("angle"),0,-60,60),"flutter":num(obj.get("flutter"),0) if asset=="butterfly" else 0}
         times=track(obj.get("keyframes"),defaults,{"x":(-.3,1.3),"y":(-.3,1.3),"size":(.02,1.6),"opacity":(0,1),"angle":(-60,60),"flutter":(0,1)},duration,min_gap=1 if age=="3-5" else .7,rates={"x":.30,"y":.30,"size":.30,"angle":35,"opacity":1.2,"flutter":1.0})
         start=num(obj.get("start"),0,0,duration);end=num(obj.get("end"),duration,0,duration)
         if end-start<(.8 if age=="3-5" else .6):continue
-        items.append({"name":str(obj.get("name",asset))[:60],"asset":asset,"shapes":shapes,"start":start,"end":end,**defaults,"keyframes":times,"acting":character.validate(obj.get("acting"),duration,age) if asset in ("mascot","mascot_shadow") else []})
+        items.append({"name":str(obj.get("name",asset))[:60],"asset":asset,"shapes":shapes,**({"ref":ref} if ref else {}),"start":start,"end":end,**defaults,"keyframes":times,"acting":character.validate(obj.get("acting"),duration,age) if asset in ("mascot","mascot_shadow") else []})
     if not items:return None
     camera=track(raw.get("camera"),{"x":.5,"y":.5,"zoom":1},{"x":(0,1),"y":(0,1),"zoom":(1,1.45 if age=="3-5" else 1.65)},duration,min_gap=1.4,rates={"x":.18,"y":.18,"zoom":.18})
-    return {"background":color(raw.get("background"),DEFAULT_BG) or DEFAULT_BG,"items":items,"camera":camera,"intent":str(raw.get("intent",""))[:300]}
+    return {"background":color(raw.get("background"),DEFAULT_BG) or DEFAULT_BG,"items":items,"camera":camera,"intent":str(raw.get("intent",""))[:300],
+            **({"frame_format":raw["frame_format"]} if isinstance(raw.get("frame_format"),str) and raw["frame_format"] in ASPECTS else {})}
+
+def composition_box(size,frame_format):
+    """Fit a differently authored world; title and subtitles stay on the final screen."""
+    w,h=size
+    if frame_format not in ASPECTS:return (0,0,w,h)
+    aw,ah=ASPECTS[frame_format]
+    if abs(w/h-aw/ah)<.005:return (0,0,w,h)
+    # Deliberately reserve header + subtitle space on cross-format fallback.
+    max_w,max_h=int(w*.94),int(h*.75)
+    factor=min(max_w/aw,max_h/ah);cw,ch=max(1,round(aw*factor)),max(1,round(ah*factor))
+    return ((w-cw)//2,(h-ch)//2,cw,ch)
 
 def draw_vector(shapes):
     im=Image.new("RGBA",(640,640),(0,0,0,0));d=ImageDraw.Draw(im);n=640
@@ -108,18 +142,22 @@ def draw_vector(shapes):
     return im
 
 class PreparedWorld:
-    def __init__(self,spec):
+    def __init__(self,spec,artwork=None):
         self.spec=spec
         self.sprites=[]
         self._static_cache={}
         for item in spec["items"]:
+            if item.get("ref"):
+                item={**item,"shapes":(artwork or {})[item["ref"]]["shapes"]}
             if item["asset"] in ("vector","canvas"):art=draw_vector(item["shapes"])
             elif item["asset"] in ("mascot","mascot_shadow"):art=None
             else:art=illustration.prop_art(item["asset"],None)
             self.sprites.append((item,art))
 
     def frame(self,scene,t,seconds,size,talking=False):
-        w,h=size;u=min(w,h)
+        output_size=size
+        left,top,w,h=composition_box(size,self.spec.get("frame_format"))
+        size=(w,h);u=min(w,h)
         im=Image.new("RGBA",size,self.spec["background"])
         # If real voice extends shot length, keep the last planned composition visible.
         original=scene["duration"];t=min(t,max(0,original-.001))
@@ -157,6 +195,9 @@ class PreparedWorld:
             cw,ch=w/z,h/z
             x=motion.clamp(cam["x"]*w-cw/2,0,w-cw);y=motion.clamp(cam["y"]*h-ch/2,0,h-ch)
             im=im.resize(size,Image.Resampling.BICUBIC,box=(x,y,x+cw,y+ch))
+        if size!=output_size:
+            stage=Image.new("RGBA",output_size,self.spec["background"]);stage.alpha_composite(im,(left,top));im=stage
+        w,h=output_size;u=min(w,h)
         # Text and captions belong to a stable screen-space HUD, never the moving camera.
         d=ImageDraw.Draw(im);pad=int(u*.065);label=str(scene.get("headline","")).strip()
         bg=self.spec["background"]
