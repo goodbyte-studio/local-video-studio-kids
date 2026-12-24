@@ -32,3 +32,7 @@ Kids-specific modules: kids.py validates age bands and gently constrains motion.
 - `music_sync.py`: rights-gated onset estimates, conservative review-only visual
   suggestions and narration-first bed ducking. The kids profile limits gain and
   avoids rapid visual rhythm snapping.
+
+- `speech/kokoro_server.py`: optional local speech-only adapter; timed response
+  supplies model-predicted phoneme-group timing. `extend_scene_to_narration` in
+  studio.py extends visuals without shortening child-friendly pauses.

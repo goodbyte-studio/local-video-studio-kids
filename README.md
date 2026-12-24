@@ -75,3 +75,9 @@ Attach an authorized recording, confirm its rights, then analyze observed
 onsets. Background ducking helps keep the original narration clear, with
 quiet levels and review-only movement suggestions. See [music sync](docs/MUSIC_SYNC.md).
 No music is generated.
+
+### Optional local narrated lessons
+The creator-selected Kokoro adapter is available in [speech/README.md](speech/README.md).
+Choose an original adult voice, check licensing, and enable model-predicted
+phrase captions if supported. A longer narration may extend animation,
+but the Kids edition does not shorten its calm minimum scene lengths.

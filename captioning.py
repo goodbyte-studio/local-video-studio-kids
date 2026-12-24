@@ -61,3 +61,25 @@ def scene_spans(scene,seconds,voice_seconds=None,max_chars=38):
         return [(c["start"],c["end"],c["text"]) for c in manual],"manual"
     spoken=voice_seconds if voice_seconds is not None else seconds
     return estimated_spans(scene.get("narration",""),min(seconds,spoken),max_chars),"estimated narration duration" if voice_seconds is not None else "estimated scene duration"
+
+
+def validate_word_cues(raw,narration):
+    if not raw:return []
+    if not isinstance(raw,list) or len(raw)>600 or len(raw)!=len(narration.split()):
+        raise ValueError("Word timing must match narration word count")
+    out=[];prev=0
+    for cue,text in zip(raw,narration.split()):
+        if not isinstance(cue,dict) or cue.get("text")!=text:raise ValueError("Word timing text mismatch")
+        a,b=cue.get("start"),cue.get("end")
+        if any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) for v in (a,b)) or not 0<=a<b<=180 or a<prev-.001:raise ValueError("Invalid ordered word timings")
+        out.append({"start":float(a),"end":float(b),"text":text});prev=b
+    return out
+
+def word_phrase_spans(words,seconds,max_chars=30):
+    chunks=caption_chunks([w["text"] for w in words],max_words=5,max_chars=max_chars)
+    out=[];i=0
+    for chunk in chunks:
+        group=words[i:i+len(chunk)];i+=len(chunk)
+        start=group[0]["start"];end=min(seconds,group[-1]["end"]+.12,words[i]["start"] if i<len(words) else seconds)
+        if end-start>=.1:out.append((start,end," ".join(chunk)))
+    return out

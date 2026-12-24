@@ -38,3 +38,8 @@ Authenticated HTTP smoke also passed all 5 production requests, actual silent MP
 - The bed mix now supports quiet narration-triggered ducking and optional looping,
   with advisory movement suggestions instead of automatic cue snapping. No
   narration, script or caption timing changes are made by music sync.
+
+- Optional Kokoro service and predicted phrase-caption timing added. Speech
+  remains the original configured voice; no pitch/voice direction edits. The
+  Kids edition only extends the scene when opted in, preserving gentle minimum
+  durations and manual captions when not replacing them with timed model cues.

@@ -12,7 +12,7 @@ import trends
 import kids
 import garden
 import world
-from captioning import estimated_spans, validate_manual, scene_spans
+from captioning import estimated_spans, validate_manual, scene_spans, validate_word_cues, word_phrase_spans
 import audio_edit
 import music_sync
 import media_store
@@ -319,12 +319,44 @@ def request_narration(config, text, destination):
     headers={"Content-Type":"application/json","Accept":"audio/wav"}
     token=os.environ.get("VIDEO_SPEECH_KEY")
     if token: headers["Authorization"]="Bearer "+token
-    with build_opener(NoRedirect()).open(Request(url,data=json.dumps(payload).encode(),headers=headers),timeout=120) as response:
+    with build_opener(ProxyHandler({}),NoRedirect()).open(Request(url,data=json.dumps(payload).encode(),headers=headers),timeout=120) as response:
         raw=response.read(25*1024*1024+1)
     if len(raw)>25*1024*1024 or raw[:4] not in (b"RIFF",b"RF64") or raw[8:12]!=b"WAVE":
         raise ValueError("Narration server did not return a valid-sized WAV")
     destination.write_bytes(raw)
     return destination
+
+def request_timed_narration(config,text,destination):
+    model=str(config.get("model","")).strip();voice=str(config.get("voice","")).strip()
+    if not model or not voice:raise ValueError("Speech model and voice are required")
+    url=local_url(str(config.get("url","")),"/audio/speech_timed")
+    payload={"model":model,"voice":voice,"input":text,"response_format":"wav"}
+    headers={"Content-Type":"application/json","Accept":"application/json"}
+    token=os.environ.get("VIDEO_SPEECH_KEY")
+    if token:headers["Authorization"]="Bearer "+token
+    with build_opener(ProxyHandler({}),NoRedirect()).open(Request(url,data=json.dumps(payload).encode(),headers=headers),timeout=180) as response:
+        raw=response.read(36*1024*1024+1)
+    if len(raw)>36*1024*1024:raise ValueError("Timed speech response exceeds limit")
+    response=json.loads(raw); wav=base64.b64decode(response["audio"],validate=True)
+    if len(wav)>25*1024*1024 or wav[:4] not in (b"RIFF",b"RF64") or wav[8:12]!=b"WAVE":raise ValueError("Invalid timed WAV")
+    destination.write_bytes(wav)
+    words=validate_word_cues(response.get("words"),text)
+    if words and words[-1]["end"]>duration(destination)+.01:raise ValueError("Word times exceed generated clip")
+    return destination,words
+
+def extend_scene_to_narration(scene,seconds):
+    """Only extend visuals; keep authored pauses, minimum scene length and manual captions."""
+    seconds=max(scene["duration"],seconds)
+    ratio=seconds/scene["duration"]
+    def scale(entry,keys):
+        for key in keys:
+            if key in entry:entry[key]=round(entry[key]*ratio,6)
+    for cue in scene.get("objects",[]):scale(cue,("start","end","transition"))
+    for item in (scene.get("world") or {}).get("items",[]):
+        scale(item,("start","end"))
+        for key in item.get("keyframes",[]):scale(key,("t",))
+    for key in (scene.get("world") or {}).get("camera",[]):scale(key,("t",))
+    scale(scene,("effect_at",));scene["duration"]=seconds
 
 def render_illustrated(scene,index,total,w,h,seconds,image,voice,segment,artwork=None):
     prop=illustration.prop_art(illustration.infer_prop(scene),image)
@@ -441,15 +473,30 @@ def render(job, obj, assets, bed, speech=None, burn=False, project_id=None, audi
                     record=audio_record(role,i,src[role],path)
                     media_manifest["selected_inputs"].append(record)
                     if role!="image":manifest["tracks"].append(record)
+            words=[]
             if not voice and speech and scene["narration"].strip():
                 JOBS[job]["status"]=f"Requesting narration for scene {i+1}"
-                voice=request_narration(speech,scene["narration"],folder/f"generated_voice{i}.wav")
-                manifest["tracks"].append(audio_record("voice",i,None,voice))
+                if speech.get("timed") is True:
+                    voice,words=request_timed_narration(speech,scene["narration"],folder/f"generated_voice{i}.wav")
+                    scene["captions"]=[];scene.pop("word_cues",None)
+                else:voice=request_narration(speech,scene["narration"],folder/f"generated_voice{i}.wav")
+                record=audio_record("voice",i,None,voice)
+                record.update(origin="operator-configured speech service",model=str(speech.get("model",""))[:100],voice=str(speech.get("voice",""))[:100])
+                manifest["tracks"].append(record)
+                if speech.get("voice_first") is True:
+                    actual=duration(voice)
+                    if 0<actual<=179:extend_scene_to_narration(scene,max(scene["duration"],round(actual+.65,3)))
             seconds=scene["duration"]
             voice_seconds=duration(voice) if voice else None
-            if voice_seconds is not None:seconds=max(seconds,voice_seconds)
+            if voice_seconds is not None:
+                if not 0<voice_seconds<=180:raise ValueError("Narration must be a playable clip of up to three minutes")
+                seconds=max(seconds,voice_seconds)
             if seconds>180: raise ValueError("Scene exceeds three minutes")
-            spans,timing_mode=scene_spans(scene,seconds,voice_seconds,30 if fmt=="short" else 38)
+            if words:
+                spans=word_phrase_spans(words,seconds,30 if fmt=="short" else 38)
+                scene["captions"]=[{"start":a,"end":b,"text":t} for a,b,t in spans];scene["word_cues"]=words
+                timing_mode="model-predicted word durations"
+            else:spans,timing_mode=scene_spans(scene,seconds,voice_seconds,30 if fmt=="short" else 38)
             manifest["caption_timing"].append({"scene":i,"mode":timing_mode,"voice_seconds":voice_seconds,"scene_seconds":seconds})
             segment=folder/f"scene{i}.mp4"
             if scene.get("layout") in ("illustrated","world"):
