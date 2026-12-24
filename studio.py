@@ -9,6 +9,7 @@ import illustration
 import motion
 import trends
 import kids
+import garden
 import audio_edit
 import tempfile
 
@@ -119,7 +120,7 @@ def crew_plan(data,update=lambda status:None):
     story=plan(dict(data,director_brief=brief))
     update("Cinematographer: designing A-roll and B-roll")
     shots=llm_json(data,"cinematographer",{"storyboard":story})
-    allowed={"shot_type","presenter","motion","host_enter","host_exit","visual_style","objects","layout","prop"}
+    allowed={"shot_type","presenter","motion","host_enter","host_exit","visual_style","objects","layout","prop","environment","action"}
     for item in shots.get("shots",[]):
         if isinstance(item,dict) and isinstance(item.get("index"),int) and 0<=item["index"]<len(story["scenes"]):
             story["scenes"][item["index"]].update({k:v for k,v in item.items() if k in allowed})
@@ -138,6 +139,7 @@ def plan(data):
     sources = str(data.get("sources",""))[:18000]
     obj=llm_json(data,"storyboard",{"topic":topic,"format":fmt,"target_seconds":target,"evidence":sources,"preferred_visual_style":data.get("visual_style","editorial"),"director_brief":data.get("director_brief",{})})
     obj["format"]=fmt
+    obj["bookends"]=data.get("bookends") is not False
     obj.update(kids.envelope(data))
     for scene in obj.get("scenes",[]):
         if isinstance(scene,dict):scene.setdefault("visual_style",data.get("visual_style","editorial"))
@@ -150,9 +152,14 @@ def validate(obj):
     obj["format"]=obj.get("format","short")
     obj.update(kids.envelope(obj))
     obj["audio_rights"]=str(obj.get("audio_rights",""))[:3000]
-    for scene in obj["scenes"]:
+    obj["bookends"]=obj.get("bookends") is not False
+    count=len(obj["scenes"])
+    for i,scene in enumerate(obj["scenes"]):
         if not isinstance(scene,dict): raise ValueError("Invalid scene")
         scene["duration"]=min(60,max(2,float(scene.get("duration",5))))
+        role=scene.get("arc_role","auto")
+        fallback="complete" if count==1 else "hook" if i==0 else "closing" if i==count-1 else "payoff" if i==count-2 and count>=4 else "build"
+        scene["arc_role"]=role if role in ("hook","build","payoff","closing","complete") else fallback
         scene["effect_at"]=motion.number(scene.get("effect_at"),0,0,scene["duration"])
         scene["effect_volume"]=motion.number(scene.get("effect_volume"),.25,.05,.6)
         scene["motion"]=scene.get("motion") if scene.get("motion") in motion.CAMERAS else "push"
@@ -162,6 +169,8 @@ def validate(obj):
         scene["shot_type"]=scene.get("shot_type") if scene.get("shot_type") in ("a-roll","b-roll","detail","mixed") else "mixed"
         if scene["shot_type"] in ("b-roll","detail"):scene["presenter"]=False
         scene["visual_style"]=scene.get("visual_style") if scene.get("visual_style") in ("editorial","technical","playful") else "editorial"
+        scene["environment"]=scene.get("environment") if scene.get("environment") in ("stage","garden") else "stage"
+        scene["action"]=scene.get("action") if scene.get("action") in garden.ACTIONS else "seed"
         raw_cues=scene.get("objects",[])
         scene["objects"]=[c for c in (motion.validate_cue(x,scene["duration"],illustration.PROPS) for x in raw_cues[:8]) if c] if isinstance(raw_cues,list) else []
         scene["host_enter"]=scene.get("host_enter") if scene.get("host_enter") in motion.ENTRANCES else "rise"
@@ -268,7 +277,7 @@ def render_illustrated(scene,index,total,w,h,seconds,image,voice,segment):
         proc=subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=log)
         try:
             for n in range(max(1,round(seconds*fps))):
-                frame=illustration.frame(scene,n/fps,seconds,(w,h),prop,image,index,total,talking=voice is not None,objects=objects)
+                frame=garden.render(scene,n/fps,seconds,(w,h),index,total,talking=voice is not None) if scene.get("environment")=="garden" else illustration.frame(scene,n/fps,seconds,(w,h),prop,image,index,total,talking=voice is not None,objects=objects)
                 proc.stdin.write(frame.tobytes())
             proc.stdin.close()
             if proc.wait(timeout=900): raise subprocess.CalledProcessError(proc.returncode,args)
@@ -276,11 +285,20 @@ def render_illustrated(scene,index,total,w,h,seconds,image,voice,segment):
             proc.kill();proc.wait()
             raise
 
+def apply_bookends(source,destination,seconds,lead=0.4,tail=1.0,color="0xFFF5E4" if True else "0xEDF2F4"):
+    # Hold existing first/last frames; fade video to a calm neutral, not a new graphic.
+    # Add silence ahead/after existing audio without clipping spoken syllables.
+    audio_delay=round(lead*1000)
+    video_filter=f"tpad=start_duration={lead}:start_mode=clone:stop_duration={tail}:stop_mode=clone,fade=t=in:st=0:d={lead}:color={color},fade=t=out:st={seconds+lead}:d={tail}:color={color}"
+    audio_filter=f"adelay={audio_delay}:all=1,apad=pad_dur={tail}"
+    run(["ffmpeg","-y","-v","error","-i",str(source),"-vf",video_filter,"-af",audio_filter,"-t",str(seconds+lead+tail),"-c:v","libx264","-preset","veryfast","-threads","2","-c:a","aac","-movflags","+faststart",str(destination)])
+
 def render(job, obj, assets, bed, speech=None, burn=False, project_id=None):
     try:
         folder=WORK/job
         fmt=obj["format"]; w,h=FORMATS[fmt]
         segments=[]; caption=[]; elapsed=0
+        opening_offset=0.4 if obj.get("bookends",True) else 0
         for i,scene in enumerate(obj["scenes"]):
             JOBS[job]["status"]=f"Rendering scene {i+1}/{len(obj['scenes'])}"
             src=(assets[i] if i<len(assets) else {}) or {}
@@ -326,8 +344,8 @@ def render(job, obj, assets, bed, speech=None, burn=False, project_id=None):
             if chunk:chunks.append(chunk)
             offset=0
             for chunk in chunks:
-                start=elapsed+seconds*offset/len(words); offset+=len(chunk)
-                end=elapsed+seconds*offset/len(words)
+                start=opening_offset+elapsed+seconds*offset/len(words); offset+=len(chunk)
+                end=opening_offset+elapsed+seconds*offset/len(words)
                 caption.append(f"{len(caption)+1}\n{srt_time(start)} --> {srt_time(end)}\n{' '.join(chunk)}\n")
             elapsed+=seconds
         (folder/"captions.srt").write_text("\n".join(caption),encoding="utf-8")
@@ -337,8 +355,12 @@ def render(job, obj, assets, bed, speech=None, burn=False, project_id=None):
         bed_path=asset(bed,folder/"background",{".wav",".mp3",".m4a",".ogg",".flac"})
         final=folder/"video.mp4"
         if bed_path:
-            run(["ffmpeg","-y","-v","error","-i",str(master),"-stream_loop","-1","-i",str(bed_path),"-filter_complex","[0:a]volume=1[a];[1:a]volume=0.10[b];[a][b]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]","-map","0:v","-map","[a]","-c:v","copy","-c:a","aac","-t",str(elapsed),str(final)])
+            run(["ffmpeg","-y","-v","error","-i",str(master),"-stream_loop","-1","-i",str(bed_path),"-filter_complex",f"[0:a]volume=1[a];[1:a]volume=0.10,afade=t=in:d=0.25,afade=t=out:st={max(0,elapsed-.45)}:d=0.45[b];[a][b]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]","-map","0:v","-map","[a]","-c:v","copy","-c:a","aac","-t",str(elapsed),str(final)])
         else: shutil.copyfile(master,final)
+        if obj.get("bookends",True):
+            bookended=folder/"bookended.mp4"
+            apply_bookends(final,bookended,elapsed)
+            bookended.replace(final)
         if burn and caption:
             burned=folder/"burned.mp4"
             run(["ffmpeg","-y","-v","error","-i",final.name,"-vf","subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=10,Outline=1,Shadow=0,BorderStyle=3,OutlineColour=&H30202A35,PrimaryColour=&H00FFFFFF,MarginV=20,MarginL=10,MarginR=10'","-c:v","libx264","-preset","veryfast","-threads","2","-c:a","copy",burned.name],cwd=folder)

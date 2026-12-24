@@ -12,3 +12,4 @@
 - prompts/director.md, cinematographer.md, editor.md: separate production roles; studio.crew_plan orchestrates, preserves established narration and stores review notes.
 
 Kids-specific modules: kids.py validates age bands and gently constrains motion. audio_edit.py analyzes rhythm markers from existing authorized audio only. prompts/kids-policy.md is applied to all production crew prompts. illustration.py uses original rabbit mascot and storybook props. The default HTTP port is 8766, with separate workspace storage. No trend discovery endpoints in this edition.
+- garden.py: persistent layered garden environment with distinct seed, rain, sprout and bloom visual actions; studio routes selected scenes here rather than the isolated illustration stage.

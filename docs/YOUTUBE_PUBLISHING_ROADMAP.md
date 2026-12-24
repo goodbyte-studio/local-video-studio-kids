@@ -26,3 +26,4 @@ When available and authorized, read creator analytics to learn what genuinely wo
 
 ## Kids edition specifics
 This edition is for adult creators making child-directed content. Require review of the made-for-kids audience designation, age appropriateness, rights, educational quality and any applicable disclosure before publishing. No child profiles, personalized targeting, child-data collection, or engagement optimization based on children. YouTube disables comments on made-for-kids videos; do not build a workaround. Do not prompt children for contact/purchases. Keep promotion truthful and age-appropriate. Use https://support.google.com/youtube/answer/9632097 and https://support.google.com/youtube/answer/10774223. No channel connection or upload is requested now.
+

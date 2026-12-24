@@ -1,6 +1,63 @@
-{"title":"A little seed's big adventure","description":"An original gentle educational story about seeds growing. Creator review draft.","format":"wide","age_group":"6-9","content_mode":"learn","scenes":[
-{"headline":"Hello, little seed!","narration":"Inside this tiny seed, a baby plant is waiting to grow.","duration":5,"shot_type":"a-roll","motion":"push","host_enter":"rise","host_exit":"fade","citation":"https://extension.wvu.edu/lawn-gardening-pests/news/2021/02/01/germinating-seeds","objects":[{"prop":"seed","start":0.5,"end":5,"enter":"scale","exit":"fade","position":"primary","transition":0.85}]},
-{"headline":"Water, air and warmth","narration":"With water, air, and the right warmth, the seed starts to wake up.","duration":6,"shot_type":"b-roll","motion":"static","citation":"https://extension.wvu.edu/lawn-gardening-pests/news/2021/02/01/germinating-seeds","objects":[{"prop":"seed","start":0,"end":6,"enter":"fade","exit":"fade","position":"center"},{"prop":"raincloud","start":1.3,"end":5.75,"enter":"rise","exit":"fade","position":"secondary","scale":0.7}]},
-{"headline":"A little green shoot","narration":"First, little roots grow. Then a shoot pushes up out of the soil.","duration":6,"shot_type":"mixed","motion":"pull","host_enter":"fade","host_exit":"fade","citation":"https://extension.psu.edu/growing-gardeners-mighty-seed-activity","objects":[{"prop":"seed","start":0.1,"end":2.8,"enter":"fade","exit":"fade","position":"primary"},{"prop":"plant","start":2.8,"end":6,"enter":"rise","exit":"fade","position":"primary"}]},
-{"headline":"Hello, sunshine!","narration":"The new leaves use sunlight to help the plant grow. Isn't nature amazing?","duration":6,"shot_type":"a-roll","motion":"static","host_enter":"rise","host_exit":"fade","citation":"https://extension.wvu.edu/lawn-gardening-pests/news/2021/02/01/germinating-seeds","objects":[{"prop":"plant","start":0,"end":6,"enter":"fade","exit":"fade","position":"primary"},{"prop":"sun","start":1.5,"end":6,"enter":"rise","exit":"fade","position":"secondary","scale":0.6}]}
-]}
+{
+  "title": "A little seed's big adventure",
+  "description": "Continuous garden animation; primary-source factual lesson, original artwork, silent creator review draft.",
+  "format": "wide",
+  "age_group": "6-9",
+  "content_mode": "learn",
+  "scenes": [
+    {
+      "headline": "Hello, little seed!",
+      "narration": "Inside this tiny seed, a baby plant is waiting to grow.",
+      "duration": 5,
+      "shot_type": "a-roll",
+      "motion": "static",
+      "host_enter": "rise",
+      "host_exit": "fade",
+      "citation": "https://extension.wvu.edu/lawn-gardening-pests/news/2021/02/01/germinating-seeds",
+      "objects": [],
+      "environment": "garden",
+      "action": "seed",
+      "presenter": true
+    },
+    {
+      "headline": "Water, air and warmth",
+      "narration": "With water, air, and the right warmth, the seed starts to wake up.",
+      "duration": 6,
+      "shot_type": "b-roll",
+      "motion": "static",
+      "citation": "https://extension.wvu.edu/lawn-gardening-pests/news/2021/02/01/germinating-seeds",
+      "objects": [],
+      "environment": "garden",
+      "action": "rain",
+      "presenter": false
+    },
+    {
+      "headline": "A little green shoot",
+      "narration": "A tiny root grows down. Then a green shoot reaches up towards the light.",
+      "duration": 6,
+      "shot_type": "mixed",
+      "motion": "static",
+      "host_enter": "fade",
+      "host_exit": "fade",
+      "citation": "https://extension.psu.edu/growing-gardeners-mighty-seed-activity",
+      "objects": [],
+      "environment": "garden",
+      "action": "sprout",
+      "presenter": false
+    },
+    {
+      "headline": "Hello, sunshine!",
+      "narration": "The new leaves use sunlight to help the plant grow. Isn't nature amazing?",
+      "duration": 6,
+      "shot_type": "a-roll",
+      "motion": "static",
+      "host_enter": "rise",
+      "host_exit": "fade",
+      "citation": "https://extension.wvu.edu/lawn-gardening-pests/news/2021/02/01/germinating-seeds",
+      "objects": [],
+      "environment": "garden",
+      "action": "bloom",
+      "presenter": true
+    }
+  ]
+}

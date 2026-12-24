@@ -84,6 +84,20 @@ class StudioTests(unittest.TestCase):
     def test_silent_audio_no_onsets(self):
         import audio_edit
         self.assertEqual(audio_edit.onset_markers([0]*8000),[])
+    def test_narrative_arc(self):
+        story=studio.validate({"scenes":[{"headline":"Question"},{"headline":"Reason"},{"headline":"Answer"},{"headline":"Takeaway"}]})
+        self.assertEqual([s["arc_role"] for s in story["scenes"]],["hook","build","payoff","closing"])
+        self.assertTrue(story["bookends"])
+        self.assertFalse(studio.validate({"bookends":False,"scenes":[{"headline":"Example"}]})["bookends"])
+    def test_continuous_garden(self):
+        import garden
+        story=studio.validate({"scenes":[{"environment":"garden","action":"sprout","presenter":False,"duration":6}]})
+        scene=story["scenes"][0]
+        self.assertEqual(scene["environment"],"garden")
+        early=garden.render(scene,.1,6,(640,360),0,1)
+        late=garden.render(scene,5.9,6,(640,360),0,1)
+        self.assertNotEqual(early.tobytes(),late.tobytes())
+        self.assertEqual(early.size,late.size)
     def test_timestamp(self):
         self.assertEqual(studio.srt_time(61.234),"00:01:01,234")
 if __name__=="__main__": unittest.main()
