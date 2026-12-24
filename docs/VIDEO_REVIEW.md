@@ -13,3 +13,14 @@ Still needs meaningful work:
 - Still no sound due unavailable generation capability; silence is respected. Actual live local narration and source-linked audio review remain separate tests.
 
 Next iterate on storytelling, close-ups/reframing and meaningful state changes, not merely effects or visual decoration.
+
+## Second pass: a 30.4-second five-beat garden story
+Reviewed actual decoded final export with Watch-video (15 sampled frames ~2 s apart) and an additional half-second sample across the 9.4–17.9 s water/root/shoot transitions. 1280×720 H.264 Constrained Baseline, yuv420p, complete decode with FFmpeg; burned SRT captions. Silent creator draft, not a verified narrated lesson.
+
+- Opening: Bunny approaches the seed as the question appears, then leaves the visual focus to the plant. The ending returns Bunny beside a flower.
+- Water: visible rain and expanding damp soil patch, moving water droplets around the swelling seed; push toward the same seed without moving titles.
+- Root: camera holds detail as root extends and branches. Root remains at the same position when the shoot grows; the camera pulls back to reveal the whole plant. Relative scale and palette carry across scenes.
+- Enlarged captions and balanced groups: no isolated trailing words in this example. Timing uses script estimates, not speech recognition. Caption placement looks clear in sampled wide frames.
+- Next: organic path shapes, character poses/acting rather than sliding, richer world texture, visually explicit time-passing cue before flowering, test other formats and live authorized narration. The broader engine needs reusable scene environments and child-appropriate story direction.
+
+18 unit tests pass; JavaScript syntax check passed. No audio was generated or imported.

@@ -10,6 +10,7 @@ import motion
 import trends
 import kids
 import garden
+from captioning import caption_chunks
 import audio_edit
 import tempfile
 
@@ -120,7 +121,7 @@ def crew_plan(data,update=lambda status:None):
     story=plan(dict(data,director_brief=brief))
     update("Cinematographer: designing A-roll and B-roll")
     shots=llm_json(data,"cinematographer",{"storyboard":story})
-    allowed={"shot_type","presenter","motion","host_enter","host_exit","visual_style","objects","layout","prop","environment","action"}
+    allowed={"shot_type","presenter","motion","host_enter","host_exit","visual_style","objects","layout","prop","environment","action","garden_framing"}
     for item in shots.get("shots",[]):
         if isinstance(item,dict) and isinstance(item.get("index"),int) and 0<=item["index"]<len(story["scenes"]):
             story["scenes"][item["index"]].update({k:v for k,v in item.items() if k in allowed})
@@ -171,6 +172,8 @@ def validate(obj):
         scene["visual_style"]=scene.get("visual_style") if scene.get("visual_style") in ("editorial","technical","playful") else "editorial"
         scene["environment"]=scene.get("environment") if scene.get("environment") in ("stage","garden") else "stage"
         scene["action"]=scene.get("action") if scene.get("action") in garden.ACTIONS else "seed"
+        scene["garden_framing"]=scene.get("garden_framing") if scene.get("garden_framing") in garden.FRAMINGS else "auto"
+        scene["root_already_shown"]=i>0 and obj["scenes"][i-1].get("environment")=="garden" and obj["scenes"][i-1].get("action")=="root"
         raw_cues=scene.get("objects",[])
         scene["objects"]=[c for c in (motion.validate_cue(x,scene["duration"],illustration.PROPS) for x in raw_cues[:8]) if c] if isinstance(raw_cues,list) else []
         scene["host_enter"]=scene.get("host_enter") if scene.get("host_enter") in motion.ENTRANCES else "rise"
@@ -347,12 +350,7 @@ def render(job, obj, assets, bed, speech=None, burn=False, project_id=None):
                 mixed.replace(segment)
             segments.append(segment)
             words=scene["narration"].split()
-            chunks=[]; chunk=[]
-            for word in words:
-                if chunk and (len(chunk)>=6 or len(" ".join(chunk+[word]))>38):
-                    chunks.append(chunk);chunk=[]
-                chunk.append(word)
-            if chunk:chunks.append(chunk)
+            chunks=caption_chunks(words)
             offset=0
             for chunk in chunks:
                 start=opening_offset+elapsed+seconds*offset/len(words); offset+=len(chunk)
@@ -374,7 +372,7 @@ def render(job, obj, assets, bed, speech=None, burn=False, project_id=None):
             bookended.replace(final)
         if burn and caption:
             burned=folder/"burned.mp4"
-            run(["ffmpeg","-y","-v","error","-i",final.name,"-vf","subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=10,Outline=1,Shadow=0,BorderStyle=3,OutlineColour=&H30202A35,PrimaryColour=&H00FFFFFF,MarginV=20,MarginL=10,MarginR=10'","-c:v","libx264","-pix_fmt","yuv420p","-profile:v","baseline","-preset","veryfast","-threads","2","-c:a","copy","-movflags","+faststart",burned.name],cwd=folder)
+            run(["ffmpeg","-y","-v","error","-i",final.name,"-vf","subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=15,Outline=1,Shadow=0,BorderStyle=3,OutlineColour=&H30202A35,PrimaryColour=&H00FFFFFF,MarginV=20,MarginL=10,MarginR=10'","-c:v","libx264","-pix_fmt","yuv420p","-profile:v","baseline","-preset","veryfast","-threads","2","-c:a","copy","-movflags","+faststart",burned.name],cwd=folder)
             burned.replace(final)
         ensure_playable_mp4(final)
         (folder/"storyboard.json").write_text(json.dumps(obj,indent=2,ensure_ascii=False),encoding="utf-8")

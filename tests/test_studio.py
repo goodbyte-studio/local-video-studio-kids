@@ -98,6 +98,35 @@ class StudioTests(unittest.TestCase):
         late=garden.render(scene,5.9,6,(640,360),0,1)
         self.assertNotEqual(early.tobytes(),late.tobytes())
         self.assertEqual(early.size,late.size)
+    def test_garden_camera(self):
+        import garden
+        size=(1280,720);subject=(820,490)
+        wide=garden.camera_box(size,subject,"rain",0)
+        detail=garden.camera_box(size,subject,"rain",1)
+        self.assertEqual(wide,(0,0,1280,720))
+        self.assertEqual(detail,garden.camera_box(size,subject,"root",0))
+        self.assertEqual(detail,garden.camera_box(size,subject,"sprout",0))
+        self.assertEqual(wide,garden.camera_box(size,subject,"sprout",1))
+        self.assertEqual(wide,garden.camera_box(size,subject,"root",.5,"wide"))
+        for size in [(720,1280),(720,720)]:
+            l,t,r,b=garden.camera_box(size,(size[0]*.55,size[1]*.7),"root",.5)
+            self.assertTrue(0<=l<r<=size[0] and 0<=t<b<=size[1])
+    def test_root_continuity_and_legacy(self):
+        base={"environment":"garden","action":"sprout"}
+        old=studio.validate({"scenes":[dict(base)]})["scenes"][0]
+        new=studio.validate({"scenes":[{"environment":"garden","action":"root"},dict(base)]})["scenes"][1]
+        self.assertFalse(old["root_already_shown"])
+        self.assertTrue(new["root_already_shown"])
+        self.assertEqual(studio.validate({"scenes":[dict(base,garden_framing="invalid")]})["scenes"][0]["garden_framing"],"auto")
+    def test_caption_chunks(self):
+        from captioning import caption_chunks
+        for text in ("The new leaves use sunlight to help the plant grow. Isn't nature amazing?",
+                     "A tiny root grows down. Then a green shoot reaches up towards the light."):
+            words=text.split();chunks=caption_chunks(words)
+            self.assertEqual([w for chunk in chunks for w in chunk],words)
+            self.assertTrue(all(1<len(c)<=6 and len(" ".join(c))<=38 for c in chunks))
+        self.assertEqual(caption_chunks([]),[])
+        self.assertEqual(caption_chunks(["Hello!"]),[["Hello!"]])
     def test_timestamp(self):
         self.assertEqual(studio.srt_time(61.234),"00:01:01,234")
 if __name__=="__main__": unittest.main()
