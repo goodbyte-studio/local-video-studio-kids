@@ -1,5 +1,7 @@
 # Little Video Studio
 
+> **Original Kids storyboard edition (preserved).** The current unified Local Video Studio includes Normal and Kids authored-video modes in [one canonical repository](https://github.com/goodbyte-studio/local-video-studio). [Open the unified product website](https://goodbyte-studio.github.io/local-video-studio/#kids) for the current source download and setup. This repository remains available as the original standalone Kids storyboard fallback, with its examples, code and history preserved; existing projects are not migrated automatically.
+
 [Explore the shared product website](https://goodbyte-studio.github.io/local-video-studio/#kids) · Compare editions, preview examples and review setup requirements.
 A separate MIT-licensed kids edition of [Local Video Studio](https://github.com/goodbyte-studio/local-video-studio), copied from upstream commit 4a442172e6881594264b19c01ed0ba95a8a4351a. Built for **adult creators** making original educational and story videos for ages 3–5 and 6–9. The general studio remains independent.
 
